@@ -6,7 +6,7 @@ const path = require('node:path');
 
 function app() {
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
-  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; globalThis.testApi = { db, getDb: () => db, save, resetEmpty, restoreReset, normalize, modelFields, modelDuplicate, balance, supplierBalance, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, undoPurchaseInvoice, recordSale, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeExpenseTotals, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, netProfitReport, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setQuery: value => { query = value; } };');
+  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; globalThis.testApi = { db, getDb: () => db, save, resetEmpty, restoreReset, normalize, modelFields, modelDuplicate, balance, supplierBalance, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, undoPurchaseInvoice, recordSale, recordQuickWorkOrder, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeExpenseTotals, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, netProfitReport, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setQuery: value => { query = value; } };');
   assert.notEqual(instrumented, source);
   const values = new Map();
   const context = { document: { addEventListener: () => {} }, window: { isSecureContext: true, dispatchEvent: () => {}, addEventListener: () => {}, print: () => {} }, CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options?.detail; } }, InvoiceCore: require('../src/invoice-core.js'), localStorage: { getItem: key => values.get(key) ?? null, setItem: (key,value) => values.set(key,String(value)) }, confirm: () => true, prompt: () => 'Yanlış teslim', structuredClone, Intl, Date, Math, Number, String, Array, Object, JSON };
@@ -28,6 +28,28 @@ test('iskonto ve KDV kuruş bazında yuvarlanır', () => {
   assert.equal(t.vatAmount, 180);
   assert.equal(t.totalAmount, 1080);
   assert.equal(app().calculateTotals(19.99, 10, 20).totalAmount, 21.59);
+});
+
+test('hızlı iş emri müşteriyi, aracı ve iş emrini aynı kayıtta bağlar; tekrar isteğini tek kayda indirir',()=>{
+  const a=app();
+  const fields={customerName:'  Örnek   Müşteri ',customerPhone:'0532 111 22 33',customerType:'individual',newVehiclePlate:'34 abc 123',newVehicleBrand:'Fiat',newVehicleModel:'Egea',module:'battery',complaint:'Akü değişimi'};
+  const first=a.recordQuickWorkOrder(fields,{requestId:'quick-1'});
+  const second=a.recordQuickWorkOrder(fields,{requestId:'quick-1'});
+  assert.equal(second.id,first.id);assert.equal(a.db.customers.length,1);assert.equal(a.db.vehicles.length,1);assert.equal(a.db.workOrders.length,1);
+  assert.equal(a.db.vehicles[0].plate,'34ABC123');assert.equal(a.db.vehicles[0].customerId,a.db.customers[0].id);assert.equal(first.customerId,a.db.customers[0].id);assert.equal(first.vehicleId,a.db.vehicles[0].id);assert.equal(first.module,'battery');
+});
+
+test('plakası başka müşteriye ait hızlı iş emri reddedilince kısmi müşteri kaydı bırakılmaz',()=>{
+  const a=app();a.db.customers.push({id:'owner',name:'Kayıtlı müşteri',phone:'05320000000'});a.db.vehicles.push({id:'vehicle-1',customerId:'owner',plate:'34ABC123'});
+  const auditBefore=a.db.audit.length;
+  assert.throws(()=>a.recordQuickWorkOrder({customerName:'Yeni müşteri',customerPhone:'05321112233',newVehiclePlate:'34 abc 123',module:'battery'},{requestId:'quick-conflict'}),/başka bir müşteriye kayıtlı/);
+  assert.equal(a.db.customers.length,1);assert.equal(a.db.vehicles.length,1);assert.equal(a.db.workOrders.length,0);assert.equal(a.db.audit.length,auditBefore);
+});
+
+test('randevudan açılan hızlı iş emri müşteriyi randevudaki kayıtla sınırlar',()=>{
+  const a=app();a.db.customers.push({id:'owner',name:'Randevu müşterisi'});a.db.appointments.push({id:'appointment-1',customerId:'owner',vehicleId:'',startAt:'2026-12-26T09:00'});
+  assert.throws(()=>a.recordQuickWorkOrder({customerName:'Başka müşteri',module:'battery'},{appointmentId:'appointment-1',requestId:'appointment-quick'}),/Randevu başka bir müşteriye bağlı/);
+  assert.equal(a.db.customers.length,1);assert.equal(a.db.workOrders.length,0);assert.equal(a.db.appointments[0].workOrderId,undefined);
 });
 
 test('KARAT bedelsiz ürün maliyeti yalnız aynı modelin ücretli adetlerine dağıtılır',()=>{

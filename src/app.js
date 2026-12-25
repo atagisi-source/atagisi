@@ -514,6 +514,54 @@
     const payment=paid>0?{id:uid('payment'),saleId:sale.id,customerId:c.id,date:fields.date,amount:paid,type:'collection',method:fields.salePaymentMethod,note:`${item.serial} satışında tahsilat`}:null;
     item.status='sold';db.sales.push(sale);for(const line of normalizedLines){if(line.kind!=='service')db.inventoryMovements.push({id:uid('stock_move'),productId:line.productId,date:fields.date,type:'sale_use',quantity:-line.quantity,unitCost:line.unitCost,purchaseVatRate:line.purchaseVatRate,sourceType:'sale',sourceId:sale.id,note:`${item.serial} akü satışıyla birlikte satıldı`});}if(scrap)db.scrapBatteries.push(scrap);if(deposit)db.scrapDeposits.push(deposit);if(service)db.services.push(service);if(payment){db.payments.push(payment);if(fields.saleCashAccountId)recordCashMovement({accountId:fields.saleCashAccountId,date:fields.date,direction:'in',amount:paid,category:'Müşteri tahsilatı',sourceType:'payment',sourceId:payment.id,note:payment.note});}addAudit('sale',`${item.serial} seri numaralı akü ${c.name} için ${money(totals.totalAmount+catalogTotal)} tutarla satıldı.${normalizedLines.length?` ${normalizedLines.length} katalog ürünü eklendi.`:''}${payment?` ${money(paid)} tahsilat kaydedildi.`:''}`);return sale;
   }
+  function recordQuickWorkOrder(fields, options={}) {
+    const selectedCustomerId=String(options.selectedCustomerId||''),selectedVehicleId=String(options.selectedVehicleId||''),appointmentId=String(options.appointmentId||''),requestId=String(options.requestId||'');
+    if(requestId){const duplicate=db.workOrders.find(order=>order.quickRequestId===requestId);if(duplicate)return duplicate;}
+    const appointment=appointmentId?db.appointments.find(row=>row.id===appointmentId):null;
+    if(appointmentId&&!appointment)throw Error('Randevu kaydı bulunamadı.');
+    if(appointment?.workOrderId){const linked=db.workOrders.find(order=>order.id===appointment.workOrderId);if(linked)return linked;throw Error('Randevunun bağlı olduğu iş emri bulunamadı.');}
+    const module=String(fields.module||'');
+    if(!Object.prototype.hasOwnProperty.call(businessModuleLabels,module))throw Error('Yapılacak işi seçin.');
+    const date=String(appointment?.startAt||fields.date||today()).slice(0,10);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('İş emri tarihini kontrol edin.');
+    const normalizeName=value=>String(value||'').trim().replace(/\s+/g,' ').toLocaleLowerCase('tr-TR');
+    let customerRecord=selectedCustomerId?customer(selectedCustomerId):null,newCustomer=false;
+    if(selectedCustomerId&&!customerRecord)throw Error('Seçilen müşteri kaydı değişti. Müşteriyi yeniden seçin.');
+    if(!customerRecord){
+      const name=String(fields.customerName||'').trim().replace(/\s+/g,' ');
+      if(!name)throw Error('Müşteri adı / unvan girin.');
+      const matches=db.customers.filter(row=>normalizeName(row.name)===normalizeName(name));
+      if(matches.length===1)customerRecord=matches[0];
+      else if(matches.length>1)throw Error('Bu ada sahip birden fazla müşteri var. Listeden doğru kaydı seçin.');
+      else {
+        const phoneDigits=String(fields.customerPhone||'').replace(/\D/g,'');
+        const phoneMatches=phoneDigits.length>=7?db.customers.filter(row=>String(row.phone||'').replace(/\D/g,'')===phoneDigits):[];
+        if(phoneMatches.length>1)throw Error('Bu telefon birden fazla müşteri kartında var. Müşteriyi listeden seçin.');
+        if(phoneMatches.length===1){if(normalizeName(phoneMatches[0].name)!==normalizeName(name))throw Error(`Bu telefon ${phoneMatches[0].name} adına kayıtlı. Müşteri listesinden o kaydı seçin.`);customerRecord=phoneMatches[0];}
+        else {customerRecord={id:uid('customer'),type:fields.customerType==='company'?'company':'individual',name,contactPerson:name,phone:String(fields.customerPhone||'').trim(),email:'',taxNo:'',taxOffice:'',identityNo:'',address:'',district:'',city:'',paymentTermDays:0,creditLimit:0,vehiclePlate:'',note:''};newCustomer=true;}
+      }
+    }
+    if(appointment?.customerId&&appointment.customerId!==customerRecord.id)throw Error('Randevu başka bir müşteriye bağlı. Doğru müşteriyi seçin.');
+    let vehicleRecord=selectedVehicleId?db.vehicles.find(row=>row.id===selectedVehicleId&&row.customerId===customerRecord.id):null,newVehicle=false;
+    if(selectedVehicleId&&!vehicleRecord)throw Error('Seçilen araç müşteriye bağlı değil.');
+    const requestedPlate=String(fields.newVehiclePlate||'').trim(),plate=requestedPlate?plateKey(requestedPlate):'';
+    if(requestedPlate&&!plate)throw Error('Plakayı kontrol edin.');
+    if(plate){
+      const existingVehicle=db.vehicles.find(row=>plateKey(row.plate)===plate);
+      if(existingVehicle&&existingVehicle.customerId!==customerRecord.id)throw Error('Bu plaka başka bir müşteriye kayıtlı. Plakayı kontrol edin.');
+      if(existingVehicle)vehicleRecord=existingVehicle;
+      else {vehicleRecord={id:uid('vehicle'),customerId:customerRecord.id,plate,brand:String(fields.newVehicleBrand||'').trim(),model:String(fields.newVehicleModel||'').trim(),year:'',vin:'',note:''};newVehicle=true;}
+    }
+    if(appointment?.vehicleId&&vehicleRecord?.id!==appointment.vehicleId)throw Error('Randevu başka bir araca bağlı. Randevudaki aracı seçin.');
+    const now=new Date().toISOString(),description=String(fields.complaint||'').trim(),typeLabel=businessModuleLabels[module];
+    const order={id:uid('work_order'),number:nextWorkOrderNumber(),customerId:customerRecord.id,vehicleId:vehicleRecord?.id||'',module,title:description||typeLabel,date,stage:'received',details:{},complaint:description,diagnosis:'',laborPrice:0,laborCost:0,laborVatRate:20,lines:[],assignee:'',note:'',createdAt:now,updatedAt:now,stageHistory:[{stage:'received',at:now,actor:currentUser.name}],quickRequestId:requestId};
+    if(newCustomer){db.customers.push(customerRecord);addAudit('customer',customerRecord.name+' müşteri kaydı oluşturuldu.');}
+    if(newVehicle){db.vehicles.push(vehicleRecord);addAudit('vehicle',vehicleRecord.plate+' araç kaydı oluşturuldu.');}
+    db.workOrders.push(order);
+    if(appointment){appointment.workOrderId=order.id;appointment.status='İş emri açıldı';}
+    addAudit('work_order',order.number+' · '+customerRecord.name+' · '+typeLabel+' · '+workOrderStageLabel(order.stage)+'.');
+    return order;
+  }
   function receiveOldBattery(depositId, fields) {
     const deposit=db.scrapDeposits.find(d=>d.id===depositId);if(!deposit||deposit.status!=='pending')throw Error('Bekleyen depozito bulunamadı.');
     const serial=String(fields.serial||'').trim().toUpperCase();if(serial&&db.scrapBatteries.some(s=>String(s.serial||'').toUpperCase()===serial))throw Error('Bu eski akü seri numarası zaten kayıtlı.');
@@ -1150,6 +1198,7 @@
         '<div class="form-actions"><button type="button" class="btn outline" data-close-modal>Kapat</button><button class="btn primary">İş emrini oluştur</button></div>' +
       '</form>');
     const form=$('#quick-workorder-form',root),nameInput=$('#quick-workorder-customer-name',root),phoneInput=$('#quick-workorder-customer-phone',root),match=$('#quick-workorder-customer-match',root),results=$('#quick-workorder-customer-results',root),vehicleWrap=$('#quick-workorder-vehicle-wrap',root),vehicleSelect=$('#quick-workorder-vehicle',root),plateInput=$('#quick-workorder-new-plate',root),brandSelect=$('#quick-workorder-new-brand',root),modelSelect=$('#quick-workorder-new-model',root),moduleInput=$('[name="module"]',root),typePanel=$('#quick-work-type-panel',root),tabList=$('#quick-work-category-tabs',root);
+    let quickOrderSubmitting=false;const submitButton=$('button.btn.primary',form),quickRequestId=uid('quick_work_order_request');
     const normalizeName=value=>String(value||'').trim().replace(/\s+/g,' ').toLocaleLowerCase('tr-TR');
     const fillVehicles=(customerId,selected='')=>{const rows=db.vehicles.filter(row=>row.customerId===customerId);vehicleWrap.hidden=!rows.length;vehicleSelect.innerHTML='<option value="">Araç seçilmedi</option>'+rows.map(row=>'<option value="' + esc(row.id) + '">' + esc(row.plate) + ' · ' + esc([row.brand,row.model].filter(Boolean).join(' ')) + '</option>').join('');if(selected&&rows.some(row=>row.id===selected))vehicleSelect.value=selected;else if(rows.length===1)vehicleSelect.value=rows[0].id;selectedVehicleId=vehicleSelect.value;};
     const chooseCustomer=(record,vehicleId='')=>{selectedCustomerId=record?.id||'';if(!record){selectedVehicleId='';vehicleWrap.hidden=true;return;}nameInput.value=record.name;phoneInput.value=record.phone||'';$('#quick-workorder-customer-type',root).value=record.type==='company'?'company':'individual';fillVehicles(record.id,vehicleId);match.textContent='Kayıtlı müşteri seçildi: ' + record.name + (record.phone?' · '+record.phone:'') + (vehicleSelect.value?' · Araç: '+(db.vehicles.find(row=>row.id===vehicleSelect.value)?.plate||''):'');results.innerHTML='';};
@@ -1165,9 +1214,7 @@
     renderWorkTypes();
     if(initialCustomer)chooseCustomer(initialCustomer,appointmentVehicle?.id||'');
     if(appointment){const group=groups.find(row=>row.types.some(type=>type[0]===appointment.module));if(group)renderWorkTypes(group.id);const selectedType=$('[data-quick-work-type="' + (appointment.module||'general') + '"]',root);if(selectedType){moduleInput.value=appointment.module;selectedType.setAttribute('aria-pressed','true');}$('[name="complaint"]',root).value=appointment.note||'';}
-    form.addEventListener('submit',event=>{event.preventDefault();const fields=getForm(form),module=moduleInput.value,type=allTypes.find(row=>row[0]===module);if(!type)return toast('Yapılacak işi seçin.',true);try{db=load();let customerRecord=selectedCustomerId?customer(selectedCustomerId):null;if(selectedCustomerId&&!customerRecord)throw Error('Seçilen müşteri kaydı değişti. Müşteri adını yeniden seçin.');if(!customerRecord){const name=String(fields.customerName||'').trim();if(!name)throw Error('Müşteri adı / unvan girin.');const key=normalizeName(name),matches=db.customers.filter(row=>normalizeName(row.name)===key);if(matches.length===1)customerRecord=matches[0];else if(matches.length>1)throw Error('Bu ada sahip birden fazla müşteri var. Listeden doğru kaydı seçin.');else{const phone=String(fields.customerPhone||'').trim();customerRecord={id:uid('customer'),type:fields.customerType==='company'?'company':'individual',name,contactPerson:name,phone,email:'',taxNo:'',taxOffice:'',identityNo:'',address:'',district:'',city:'',paymentTermDays:0,creditLimit:0,vehiclePlate:'',note:''};db.customers.push(customerRecord);addAudit('customer',name+' müşteri kaydı oluşturuldu.');}}
-      let vehicleRecord=selectedVehicleId?db.vehicles.find(row=>row.id===selectedVehicleId&&row.customerId===customerRecord.id):null;if(selectedVehicleId&&!vehicleRecord)throw Error('Seçilen araç müşteriye bağlı değil.');const requestedPlate=String(fields.newVehiclePlate||'').trim();if(requestedPlate){const plate=plateKey(requestedPlate),existingVehicle=db.vehicles.find(row=>plateKey(row.plate)===plate);if(existingVehicle){if(existingVehicle.customerId!==customerRecord.id)throw Error('Bu plaka başka bir müşteriye kayıtlı. Plakayı kontrol edin.');vehicleRecord=existingVehicle;}else{vehicleRecord={id:uid('vehicle'),customerId:customerRecord.id,plate,brand:String(fields.newVehicleBrand||'').trim(),model:String(fields.newVehicleModel||'').trim(),year:'',vin:'',note:''};db.vehicles.push(vehicleRecord);addAudit('vehicle',plate+' araç kaydı oluşturuldu.');}}
-      const now=new Date().toISOString(),date=String(appointment?.startAt||'').slice(0,10)||today(),description=String(fields.complaint||'').trim(),order={id:uid('work_order'),number:nextWorkOrderNumber(),customerId:customerRecord.id,vehicleId:vehicleRecord?.id||'',module,title:description||type[1],date,stage:'received',details:{},complaint:description,diagnosis:'',laborPrice:0,laborCost:0,laborVatRate:20,lines:[],assignee:'',note:'',createdAt:now,updatedAt:now,stageHistory:[{stage:'received',at:now,actor:currentUser.name}]};db.workOrders.push(order);if(appointment){const linked=db.appointments.find(row=>row.id===appointment.id);if(linked){linked.workOrderId=order.id;linked.status='İş emri açıldı';}}addAudit('work_order',order.number+' · '+customerRecord.name+' · '+(businessModuleLabels[module]||type[1])+' · '+workOrderStageLabel(order.stage)+'.');root.remove();save();toast(order.number+' iş emri açıldı. Ürün ve işçilik ayrıntılarını işlem sırasında tamamlayabilirsiniz.');}catch(error){toast(error.message||'İş emri açılamadı.',true);}});
+    form.addEventListener('submit',event=>{event.preventDefault();if(quickOrderSubmitting)return;quickOrderSubmitting=true;if(submitButton){submitButton.disabled=true;submitButton.textContent='Kaydediliyor…';}try{const fields=getForm(form);fields.module=moduleInput.value;db=load();const order=recordQuickWorkOrder(fields,{selectedCustomerId,selectedVehicleId,appointmentId,requestId:quickRequestId});root.remove();save();toast(order.number+' iş emri açıldı. Ürün ve işçilik ayrıntılarını işlem sırasında tamamlayabilirsiniz.');}catch(error){db=load();quickOrderSubmitting=false;if(submitButton){submitButton.disabled=false;submitButton.textContent='İş emrini oluştur';}toast(error.message||'İş emri açılamadı.',true);}});
   }
 
   function appointmentsView() {

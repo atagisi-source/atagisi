@@ -1697,12 +1697,17 @@
       const raw=String(text||'').replace(/^\uFEFF/,'').split(/\r?\n/).map(line=>line.trim()).filter(Boolean);if(!raw.length)return [];
       const first=raw[0],delimiter=first.includes('\t')?'\t':first.includes(';')?';':first.includes(',')?',':'';
       const splitRow=(line,sep)=>{const cells=[];let value='',quoted=false;for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'&&quoted&&line[i+1]==='"'){value+='"';i++;}else if(ch==='"')quoted=!quoted;else if(ch===sep&&!quoted){cells.push(value.trim());value='';}else value+=ch;}cells.push(value.trim());return cells;};
-      const headerCells=delimiter?splitRow(first,delimiter):[first],header=headerCells.map(value=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleUpperCase('tr-TR'));
-      const modelColumn=header.findIndex(value=>/MODEL.*KOD|STOK.*KOD|^MODEL$|^KOD$/.test(value)),serialColumns=header.map((value,index)=>/SERI|SERIAL/.test(value)?index:-1).filter(index=>index>=0);
-      const hasHeader=modelColumn>=0&&serialColumns.length>0;const columns=delimiter==='\t'||delimiter===';'||hasHeader;const entries=[];
+      const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toLocaleUpperCase('tr-TR');
+      const isModelHeader=value=>/^(MODEL\s*(KODU|CODE)|STOK\s*KODU|MODEL|KOD)$/.test(normalize(value));
+      const isSerialHeader=value=>/^(SERI|SERIAL)(\s*(NO|NUMARASI|NUMBER))?(\s*\d+)?$/.test(normalize(value));
+      const isTemplateCell=value=>{const cell=normalize(value);return isModelHeader(cell)||/^(MODEL\s*(ADI|ISMI|NAME)|MODEL\s*AD|MODEL\s*ADI)$/.test(cell)||isSerialHeader(cell);};
+      const headerIndex=raw.findIndex((line,index)=>index<5&&(delimiter?splitRow(line,delimiter):[line]).some(isModelHeader));
+      const headerCells=headerIndex>=0?(delimiter?splitRow(raw[headerIndex],delimiter):[raw[headerIndex]]):[];
+      const header=headerCells.map(normalize),modelColumn=header.findIndex(isModelHeader),serialColumns=header.map((value,index)=>isSerialHeader(value)?index:-1).filter(index=>index>=0);
+      const hasHeader=headerIndex>=0;const columns=delimiter==='\t'||delimiter===';'||hasHeader;const entries=[];
       for(let index=0;index<raw.length;index++){
-        const line=raw[index];if(index===0&&hasHeader)continue;
-        if(columns){const cells=splitRow(line,delimiter),modelCode=cells[hasHeader?modelColumn:0]||'',serialAt=hasHeader?serialColumns:Array.from({length:Math.max(0,cells.length-1)},(_,slot)=>slot+1),serials=serialAt.map(column=>cells[column]||'').filter(Boolean);if(!modelCode&&serials.length)throw Error(`${index+1}. tablo satırında model kodu eksik.`);if(!modelCode&&!serials.length)continue;for(const serial of serials)entries.push({modelCode,serial});continue;}
+        const line=raw[index];if(index===headerIndex)continue;
+        if(columns){const cells=splitRow(line,delimiter||'\t'),modelCode=(cells[hasHeader?modelColumn:0]||'').trim(),serialAt=hasHeader&&serialColumns.length?serialColumns:Array.from({length:Math.max(0,cells.length-1)},(_,slot)=>slot+1),serials=serialAt.map(column=>(cells[column]||'').trim()).filter(value=>value&&!isTemplateCell(value)&&!(modelCode&&normalize(value).startsWith(`${normalize(modelCode)} `)));if(isTemplateCell(modelCode)){if(serials.length)throw Error(`${index+1}. tablo satırında model kodu eksik.`);continue;}if(!modelCode&&serials.length)throw Error(`${index+1}. tablo satırında model kodu eksik.`);if(!modelCode&&!serials.length)continue;for(const serial of serials)entries.push({modelCode,serial});continue;}
         const cells=delimiter?splitRow(line,delimiter):[line];
         if(delimiter===','&&cells.length>1){for(const cell of cells)if(cell)entries.push({modelCode:'',serial:cell});continue;}
         const value=cells[0]||'';const match=value.match(/^([^:]+):\s*(.+)$/);entries.push(match?{modelCode:match[1].trim(),serial:match[2].trim()}:{modelCode:'',serial:value});

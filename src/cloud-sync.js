@@ -193,6 +193,50 @@
     if (localStorage.getItem(key) !== value) throw new Error('Yerel yedek doğrulanamadı. Bulut kayıtları açılmadı.');
   }
 
+  async function resetWorkspace() {
+    if (!state.client || !state.session || !state.active || state.blocked || state.revision === null) {
+      throw new Error('Bulut eşitlemesi hazır değil. Kayıtları değiştirmedim; bulut durumunu yenileyip tekrar deneyin.');
+    }
+    const latest = await readWorkspace();
+    if (latest.member_role !== 'admin') throw new Error('Bulut kayıtlarını yalnızca yönetici sıfırlayabilir.');
+    if (latest.revision !== state.revision) throw new Error('Bulut sürümü değişmiş. Hiçbir kayıt silinmedi; bulutu yenileyip tekrar kontrol edin.');
+    if (!window.confirm('Rehber Oto bulutundaki ve bu cihazdaki tüm işletme kayıtları sıfırlanacak: stok modelleri, seri numaraları, faturalar, tedarikçiler, cariler, müşteriler, satışlar, araçlar, hizmetler, iş emirleri, hurda ve finans hareketleri. Personel hesabı ve kuruluş üyeliği korunur. İşlemden önce bulut ve cihaz yedeği saklanacak. Devam edilsin mi?')) return false;
+
+    clearTimeout(state.timer);
+    const remoteBackupKey = `${cloudBackupPrefix}remote-before-empty-reset.${new Date().toISOString().replace(/[:.]/g, '-')}`;
+    const remoteBackup = JSON.stringify(latest.state);
+    localStorage.setItem(remoteBackupKey, remoteBackup);
+    if (localStorage.getItem(remoteBackupKey) !== remoteBackup) throw new Error('Bulut yedeği doğrulanamadı; sıfırlama yapılmadı.');
+    backupLocal();
+
+    const blank = app.normalizeState({});
+    state.active = false;
+    state.blocked = true;
+    status('syncing', { organization: latest.organization_name || 'Rehber Oto Teknoloji', message: 'Bulut kayıtları yedeklendi; boş başlangıç kaydediliyor…' });
+    const { data, error } = await state.client.rpc('save_rehber_workspace_state', {
+      p_expected_revision: latest.revision,
+      p_state: blank
+    });
+    if (error) {
+      state.blocked = false;
+      status('conflict', { organization: latest.organization_name || 'Rehber Oto Teknoloji', message: `Bulut sıfırlanamadı; kayıtlar korunuyor: ${error.message}` });
+      throw error;
+    }
+
+    const newRevision = Number(data);
+    const verified = await readWorkspace();
+    const normalized = app.normalizeState(verified.state);
+    if (verified.revision !== newRevision || stableValue(normalized) !== stableValue(blank)) {
+      status('conflict', { organization: latest.organization_name || 'Rehber Oto Teknoloji', message: 'Buluta yazım sonrası doğrulama tamamlanamadı. Yedekler korundu; bulut durumunu yenileyin.' });
+      throw new Error('Bulut sıfırlama sonucu doğrulanamadı. Yedekler korundu.');
+    }
+
+    app.replaceState(normalized);
+    activateRemote({ ...verified, state: normalized, revision: newRevision });
+    status('connected', { organization: verified.organization_name || 'Rehber Oto Teknoloji', message: 'Bulut ve bu cihaz boş başlangıca alındı. Personel hesabı korundu.' });
+    return true;
+  }
+
   function clearLocalCloudBackups() {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const key = localStorage.key(i);
@@ -525,7 +569,7 @@
   };
 
   document.addEventListener('click', event => {
-    const button = event.target.closest('[data-action="cloud-account"], [data-action="cloud-signout"], [data-action="cloud-refresh"], [data-action="cloud-activate-invite"]');
+    const button = event.target.closest('[data-action="cloud-account"], [data-action="cloud-signout"], [data-action="cloud-refresh"], [data-action="cloud-activate-invite"], [data-action="cloud-reset"]');
     if (!button) return;
     if (button.dataset.action === 'cloud-account') {
       if (!state.client) {
@@ -542,6 +586,16 @@
       openLogin();
     } else if (button.dataset.action === 'cloud-refresh') refreshWorkspace(true);
     else if (button.dataset.action === 'cloud-activate-invite') openInviteActivation();
+    else if (button.dataset.action === 'cloud-reset') {
+      const label = button.textContent;
+      button.disabled = true;
+      button.textContent = 'Sıfırlanıyor…';
+      resetWorkspace().catch(error => {
+        status('conflict', { message: `Bulut sıfırlanamadı: ${error?.message || 'Bilinmeyen hata.'}` });
+      }).finally(() => {
+        if (button.isConnected) { button.disabled = false; button.textContent = label; }
+      });
+    }
     else if (button.dataset.action === 'cloud-signout') signOutSafely();
   });
 

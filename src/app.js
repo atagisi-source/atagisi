@@ -256,6 +256,7 @@
       else if(linked.customerId===customerRecord.id)delete customerRecord.vehiclePlate;
     }
     return {
+      ...emptyState(),
       ...source,
       models: source.models.map(m=>({...m,...modelFields(m)})),
       vehicles,

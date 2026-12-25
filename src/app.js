@@ -640,6 +640,7 @@
       dashboard:'<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
       inventory:'<rect x="4" y="7" width="16" height="13" rx="2"/><path d="M9 7V5h6v2m-3 4v5m-2.5-2.5h5"/>',
       quick:'<path d="m13 3-8 11h6l-1 7 9-12h-6l1-6Z"/>',
+      barcode:'<path d="M4 5v14m3-14v14m4-14v14m3-14v14m3-14v14M2 8h2m16 0h2M2 16h2m16 0h2"/>',
       sales:'<path d="M4 19V5m0 14h16M8 15l3-4 3 2 5-7"/><path d="M16 6h3v3"/>',
       customers:'<circle cx="9" cy="8" r="3"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 5.5a3 3 0 0 1 0 5.8M17 14a5 5 0 0 1 3.5 5"/>',
       suppliers:'<path d="M4 20V5l8-2 8 2v15M2 20h20M8 8h2m4 0h2M8 12h2m4 0h2M10 20v-4h4v4"/>',
@@ -688,8 +689,23 @@
     ].filter(Boolean);
     const recentSales = [...db.sales].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
     const latestScrapList=latestScrapPriceLists()[0]||null,scrapEstimate=latestScrapList?scrapListSummary(latestScrapList):null;
-    return layout(`<section class="dashboard-overview">
+    const mobileHomeAction=(label,detail,icon,attributes,variant='')=>`<button type="button" class="mobile-home-action ${variant}" ${attributes}><span class="mobile-home-action-icon">${navIcon(icon)}</span><span class="mobile-home-action-copy"><strong>${esc(label)}</strong><small>${esc(detail)}</small></span><span class="mobile-home-action-arrow" aria-hidden="true">›</span></button>`;
+    const mobileActions=[
+      canManage('quick')?mobileHomeAction('Yeni satış','Müşteri ve seri numarası seç','quick','data-action="open-sale"','primary'):null,
+      canManage('quick')?mobileHomeAction('Barkod oku','Kamera ile akü veya ürün bul','barcode','data-mobile-scan','scan'):null,
+      canManage('workorders')?mobileHomeAction('İş emri','Kısa servis kaydı aç','workorders','data-action="workorder-quick"'):null,
+      canViewPage('customers')?mobileHomeAction('Müşteriler','Cari kartları ve bakiyeler','customers','data-view="customers"'):null,
+      canViewPage('inventory')?mobileHomeAction('Stok sorgula','Model ve seri numarası ara','inventory','data-view="inventory"'):null,
+      canViewPage('customers')?mobileHomeAction('Cari hesap','Müşteri hareketlerini görüntüle','cash','data-view="customers"'):null,
+      canViewPage('sales')?mobileHomeAction('Satış geçmişi','Son satışları ve iadeleri aç','sales','data-view="sales"'):null
+    ].filter(Boolean).join('');
+    return layout(`<div class="dashboard-page"><section class="dashboard-overview">
       <div class="dashboard-page-intro"><div><h2>Genel Bakış</h2><p>Stok, cari ve garanti durumunun özeti</p></div></div>
+      <section class="mobile-home-panel" aria-label="Mobil ana ekran">
+        <div class="mobile-home-welcome"><div><span>REHBER OTO TEKNOLOJİ</span><h2>Merhaba</h2><p>İşletme işlemlerine hızlıca ulaşın.</p></div></div>
+        <div class="mobile-home-stats"><article><span>Açık iş emri</span><strong>${openWorkOrders}</strong></article><article><span>Bugünkü araçlar</span><strong>${todayVehicles}</strong></article><article><span>Satılabilir stok</span><strong>${inStock.length}</strong></article></div>
+        <div class="mobile-home-actions"><h3>Hızlı işlemler</h3>${mobileActions||'<p class="muted">Bu hesap için hızlı işlem yetkisi tanımlı değil.</p>'}</div>
+      </section>
       <section class="dashboard-action-panel" aria-label="Hızlı işlemler">
         <div class="dashboard-action-heading"><h3>Hızlı işlemler</h3><span>Günlük kayıt ve aramalar</span></div>
         <div class="dashboard-action-primary-grid"><button class="btn primary" data-action="workorder-quick">+ Hızlı iş emri</button><button class="btn primary dashboard-sale-action" data-action="open-sale">+ Hızlı satış · QR / plaka</button></div>
@@ -721,7 +737,7 @@
         </section>
         <section class="panel"><div class="panel-header"><h3>Stok uyarıları</h3><span>${lowModels.length} model</span></div><div class="panel-body"><div class="summary-list">${lowModels.length ? lowModels.map(m => `<div class="summary-row"><div><strong>${esc(m.code)}</strong><br><span>${esc(m.name)}</span></div><div class="right"><span class="tag ${stockItems(m.id).length ? 'returned' : 'defective'}">${stockItems(m.id).length} adet</span><br><span>Alt sınır: ${m.reorderLevel}</span></div></div>`).join('') : '<div class="muted">Tüm modeller minimum stok seviyesinin üzerinde.</div>'}</div></div></section>
       </div>
-      <section class="panel"><div class="panel-header"><h3>Son işlemler</h3><span>İz kayıtları</span></div><div class="panel-body"><div class="summary-list">${db.audit.slice(0, 5).map(x => `<div class="summary-row"><div>${esc(x.message)}</div><span>${date(x.date)}</span></div>`).join('')}</div></div></section>`);
+      <section class="panel"><div class="panel-header"><h3>Son işlemler</h3><span>İz kayıtları</span></div><div class="panel-body"><div class="summary-list">${db.audit.slice(0, 5).map(x => `<div class="summary-row"><div>${esc(x.message)}</div><span>${date(x.date)}</span></div>`).join('')}</div></div></section></div>`);
   }
 
   function inventoryView() {
@@ -1346,6 +1362,7 @@
       mobileMenu.open = !mobileMenu.open;
       button.setAttribute('aria-expanded', String(mobileMenu.open));
     }));
+    $$('[data-mobile-scan]').forEach(button => button.addEventListener('click', () => openSale(undefined, true)));
     $$('[data-action]').forEach(b => b.addEventListener('click', () => handleAction(b.dataset.action, b.dataset.id)));
     const globalInput=$('#global-search-input'),globalResults=$('#global-search-results');
     if(globalInput&&globalResults){
@@ -1585,9 +1602,10 @@
     db.items = db.items.filter(x => x.id !== id); addAudit('stock_delete', `${item.serial} seri numaralı stok kaydı yönetici tarafından silindi.`); save(); toast('Stok kaydı silindi.');
   }
 
-  function openSale(selectedModelId) {
+  function openSale(selectedModelId, scanOnOpen=false) {
     const inStock = db.items.filter(x=>x.status==='stock'&&(!selectedModelId||x.modelId===selectedModelId)); if(!inStock.length)return toast('Bu modelde satılabilir stok bulunmuyor.',true);
     const root = modal('Yeni satış', `<form class="form" id="sale-form"><div class="form-note">Seçilen seri numarası satış kaydıyla stoktan düşer. Anlaşılan satış fiyatını girin. İskonto, KDV hariç satış bedeli üzerinden hesaplanır; cari borç toplam satış tutarıyla güncellenir.</div><div class="field"><label>Akü seri numarası *</label><select required name="itemId" id="sale-item">${serialOptions()}</select></div><div class="form-grid"><div class="field"><label>Müşteri / cari *</label><select required name="customerId">${customerOptions()}</select></div><div class="field"><label>Fatura / irsaliye no</label><input name="invoiceNo" placeholder="Örn: F-2026-0042"></div></div><div class="form-grid"><div class="field"><label>Satış tarihi *</label><input required type="date" name="date" id="sale-date" value="${today()}"></div><div class="field"><label for="sale-price-mode">Fiyat giriş şekli</label><select id="sale-price-mode" name="displayPriceMode"><option value="included">KDV dahil</option><option value="excluded">KDV hariç</option></select><label for="sale-price-input" id="sale-price-label">Anlaşılan satış fiyatı, KDV dahil (₺) *</label><input required min="0" step="0.01" type="number" name="priceInput" id="sale-price-input"><input type="hidden" name="basePrice"><input type="hidden" name="priceBasis" value="included"><input type="hidden" name="priceBasisAmount"><span id="sale-price-conversion" class="muted" aria-live="polite"></span></div></div><div class="form-grid"><div class="field"><label>İskonto oranı (%)</label><input min="0" max="100" step="0.01" type="number" name="discountRate" value="0"></div><div class="field"><label>KDV oranı (%)</label><input min="0" max="100" step="0.01" type="number" name="vatRate" value="20"></div></div><div id="sale-total" class="calculation"></div><section id="sale-profit-preview" class="pricing-panel" aria-live="polite"></section><div class="form-grid"><div class="field"><label>Garanti başlangıcı *</label><input required type="date" name="warrantyStart" id="warranty-start" value="${today()}"></div><div class="field"><label>Garanti bitişi *</label><input required type="date" name="warrantyEnd" id="warranty-end" value="${addMonths(today(), model(inStock[0].modelId)?.warrantyMonths||24)}"></div></div><div class="field"><label>Not</label><input name="note" placeholder="Araç plakası veya açıklama"></div><div class="form-actions"><button class="btn outline" type="button" data-close-modal>Vazgeç</button><button class="btn primary">Satışı kaydet</button></div></form>`);
+    root.classList.add('sale-modal');
     if(selectedModelId){$('#sale-item',root).innerHTML=(inStock.length>1?'<option value="">Seri numarası seçin veya okutun</option>':'')+inStock.map(serialOption).join('');const exact=inStock.find(i=>i.serial.toLocaleUpperCase('tr-TR')===query.trim().toLocaleUpperCase('tr-TR'));if(exact)$('#sale-item',root).value=exact.id;}
     const saleCustomer=$('[name="customerId"]',root);saleCustomer.innerHTML=(db.customers.length?'<option value="">Müşteri seçin</option>':'<option value="">Önce müşteri ekleyin</option>')+customerOptions();const customerSearch=document.createElement('input');customerSearch.type='search';customerSearch.placeholder='Müşteri adı, telefon veya plaka ile ara';customerSearch.setAttribute('aria-label','Müşteri adı, telefon veya plaka ile ara');saleCustomer.before(customerSearch);customerSearch.addEventListener('input',()=>{const term=customerSearch.value;const matches=db.customers.filter(c=>[c.name,c.phone,c.vehiclePlate,...db.vehicles.filter(v=>v.customerId===c.id).map(v=>v.plate)].some(x=>matchesInventory(x,term)));saleCustomer.innerHTML='<option value="">Müşteri seçin</option>'+matches.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}${c.phone?' · '+esc(c.phone):''}</option>`).join('');saleCustomer.dispatchEvent(new Event('change'));});const addCustomer=document.createElement('button');addCustomer.type='button';addCustomer.className='btn small outline inline-add';addCustomer.textContent='+ Yeni müşteri';saleCustomer.after(addCustomer);addCustomer.addEventListener('click',()=>quickCustomer(created=>{const option=document.createElement('option');option.value=created.id;option.textContent=created.name;saleCustomer.append(option);saleCustomer.value=created.id;saleCustomer.dispatchEvent(new Event('change'));}));
     const operation=document.createElement('div');operation.className='field';operation.innerHTML='<label for="sale-operation">Yapılan işlem *</label><select id="sale-operation" name="operationType" required><option value="battery_change">Akü değişimi</option><option value="installation">Akü satışı ve montaj</option><option value="sale_only">Sadece akü satışı</option><option value="onsite">Yerinde akü satışı / montaj</option><option value="other">Diğer akü satışı</option></select>';$('#sale-form .form-actions',root).before(operation);const noteField=$('[name="note"]',root);noteField.previousElementSibling.textContent='Yapılan iş / açıklama';noteField.placeholder='Örn: Akü değiştirildi, şarj kontrolü yapıldı';
@@ -1665,7 +1683,9 @@
     updateSaleTotal();
     $('#sale-item',root).addEventListener('change',()=>{adjustWarranty();updateScrap();});$('#warranty-start',root).addEventListener('change',adjustWarranty);
     let warrantyStartEdited=false;$('#warranty-start',root).addEventListener('input',()=>{warrantyStartEdited=true;});$('#sale-date',root).addEventListener('change',()=>{if(!warrantyStartEdited){$('#warranty-start',root).value=$('#sale-date',root).value;adjustWarranty();}});
-    $('#sale-form',root).addEventListener('submit',e=>{e.preventDefault();const f=getForm(e.currentTarget);try{db=load();recordSale(f,selectedModelId,saleProductLines);stopCamera();root.remove();save();toast('Satış, garanti ve sepetteki ürünler kaydedildi.');}catch(error){toast(error.message||'Satış kaydedilemedi.',true);}});
+    let saleSubmitting=false;
+    $('#sale-form',root).addEventListener('submit',e=>{e.preventDefault();if(saleSubmitting)return;saleSubmitting=true;const submit=$('#sale-form .form-actions button.btn.primary',root);if(submit){submit.disabled=true;submit.textContent='Kaydediliyor…';}const f=getForm(e.currentTarget);try{db=load();recordSale(f,selectedModelId,saleProductLines);stopCamera();root.remove();save();toast('Satış, garanti ve sepetteki ürünler kaydedildi.');}catch(error){saleSubmitting=false;if(submit){submit.disabled=false;submit.textContent='Satışı kaydet';}toast(error.message||'Satış kaydedilemedi.',true);}});
+    if(scanOnOpen)startCamera();
   }
 
   function openCustomer(customerId, onSaved=null) {
@@ -1728,6 +1748,23 @@
     db.models = db.models.filter(x => x.id !== id); addAudit('model_delete', `${m.code} stok kartı yönetici tarafından silindi.`); save(); toast('Boş stok kartı silindi.');
   }
 
+  function applyTransactionReversal(type,id,reason) {
+    if(!isAdmin())throw Error('Geri alma yalnız yöneticiye açıktır.');
+    const listName={sale:'sales',payment:'payments',service:'services'}[type];if(!listName)throw Error('Bu işlem geri alınamaz.');
+    reason=String(reason||'').trim();if(!reason)throw Error('Geri alma gerekçesi zorunludur.');
+    db=load();const record=db[listName].find(x=>x.id===id);if(!record)throw Error('İşlem bulunamadı veya zaten geri alındı.');
+    const item=type==='sale'?db.items.find(x=>x.id===record.itemId):null;if(type==='sale'&&(!item||item.status!=='sold'))throw Error('Akü durumu satıldı değil; geri alma yapılmadı.');
+    const scraps=type==='sale'?db.scrapBatteries.filter(s=>s.saleId===id):[],deposits=type==='sale'?db.scrapDeposits.filter(d=>d.saleId===id):[],services=type==='sale'?db.services.filter(s=>s.saleId===id):[];
+    if(scraps.some(s=>s.status!=='stock')||deposits.some(d=>d.status!=='pending'))throw Error('Satışa bağlı hurda veya depozito hareketi değişti; geri alma yapılmadı.');
+    if(type==='sale'&&db.returns.some(r=>r.saleId===id))throw Error('İade kaydı eklendiği için satış geri alınmadı.');
+    const before=balance(record.customerId),change=type==='sale'?-n(record.price)-n(record.catalogTotal)+scraps.reduce((a,s)=>a+n(s.customerCredit),0)-deposits.reduce((a,d)=>a+n(d.amount),0)-services.filter(serviceBillable).reduce((a,s)=>a+n(s.roadFee)+n(s.serviceFee),0):type==='service'?(serviceBillable(record)?-(n(record.roadFee)+n(record.serviceFee)):0):record.type==='collection'?n(record.amount):-n(record.amount);
+    const label=type==='sale'?`${item.serial} · ${money(n(record.price)+n(record.catalogTotal))}`:type==='payment'?`${customer(record.customerId)?.name||'Cari'} · ${money(record.amount)}`:`${customer(record.customerId)?.name||'Cari'} · ${date(record.date)}`;
+    db.reversals.push({id:uid('reversal'),type,record:structuredClone(record),scraps:structuredClone(scraps),deposits:structuredClone(deposits),services:structuredClone(services),reason,label,balanceBefore:before,balanceAfter:before+change,at:new Date().toISOString(),actor:currentUser.name||'Yerel yönetici'});
+    db[listName]=db[listName].filter(x=>x.id!==id);
+    if(item){item.status='stock';for(const movement of db.inventoryMovements.filter(m=>m.sourceType==='sale'&&m.sourceId===id&&m.type==='sale_use'))db.inventoryMovements.push({...movement,id:uid('stock_move'),type:'sale_reversal',quantity:Math.abs(n(movement.quantity)),sourceType:'sale_reversal',note:'Satış geri alındı; ürün stoğa iade edildi'});db.scrapBatteries=db.scrapBatteries.filter(s=>s.saleId!==id);db.scrapDeposits=db.scrapDeposits.filter(d=>d.saleId!==id);db.services=db.services.filter(s=>s.saleId!==id);refreshWeightedStockAverage(item.modelId);}
+    addAudit('reversal',`${label} geri alındı: ${reason}`);save();return label;
+  }
+
   function reverseTransaction(type,id,done) {
     if(!isAdmin())return toast('Geri alma yalnız yöneticiye açıktır.',true);
     db=load();
@@ -1744,17 +1781,7 @@
     const balanceText=value=>value<0?`Müşteri alacağı ${money(-value)}`:`Müşteri borcu ${money(value)}`;
     const root=modal(type==='sale'?'Satışı geri al':type==='payment'?'Tahsilat / ödeme kaydını geri al':'Yerinde hizmeti geri al',`<form class="form" id="transaction-reversal-form"><div class="form-note">${esc(impact)} Önceki kayıt ve gerekçe geri alma geçmişinde saklanır.</div><div class="summary-row"><span>Mevcut cari bakiye</span><strong>${esc(balanceText(current))}</strong></div><div class="summary-row"><span>Geri alma sonrası</span><strong>${esc(balanceText(current+change))}</strong></div><div class="field"><label>Geri alma gerekçesi *</label><textarea name="reason" rows="3" maxlength="500" required placeholder="Örn. KARAT alış faturasıyla karşılaştırma ve bulut eşitleme testi"></textarea></div><div class="form-actions"><button type="button" class="btn outline" data-close-modal>Vazgeç</button><button class="btn danger">${type==='sale'?'Satışı geri al ve stoğa ekle':'Geri al'}</button></div></form>`);
     $('#transaction-reversal-form',root).addEventListener('submit',event=>{
-      event.preventDefault();const reason=String(getForm(event.currentTarget).reason||'').trim();if(!reason)return toast('Geri alma gerekçesi zorunludur.',true);
-      db=load();const latest=db[listName].find(x=>x.id===id);if(!latest)return toast('İşlem bulunamadı veya zaten geri alındı.',true);
-      const latestItem=type==='sale'?db.items.find(x=>x.id===latest.itemId):null;if(type==='sale'&&(!latestItem||latestItem.status!=='sold'))return toast('Akü durumu değişti; geri alma yapılmadı.',true);
-      const latestScraps=type==='sale'?db.scrapBatteries.filter(s=>s.saleId===id):[],latestDeposits=type==='sale'?db.scrapDeposits.filter(d=>d.saleId===id):[],latestServices=type==='sale'?db.services.filter(s=>s.saleId===id):[];
-      if(latestScraps.some(s=>s.status!=='stock')||latestDeposits.some(d=>d.status!=='pending'))return toast('Satışa bağlı hurda veya depozito hareketi değişti; geri alma yapılmadı.',true);
-      if(type==='sale'&&db.returns.some(r=>r.saleId===id))return toast('İade kaydı eklendiği için satış geri alınmadı.',true);
-      const latestBalance=balance(latest.customerId),latestChange=type==='sale'?-n(latest.price)-n(latest.catalogTotal)+latestScraps.reduce((a,s)=>a+n(s.customerCredit),0)-latestDeposits.reduce((a,d)=>a+n(d.amount),0)-latestServices.filter(serviceBillable).reduce((a,s)=>a+n(s.roadFee)+n(s.serviceFee),0):type==='service'?(serviceBillable(latest)?-(n(latest.roadFee)+n(latest.serviceFee)):0):latest.type==='collection'?n(latest.amount):-n(latest.amount);
-      const label=type==='sale'?`${latestItem.serial} · ${money(n(latest.price)+n(latest.catalogTotal))}`:type==='payment'?`${customer(latest.customerId)?.name||'Cari'} · ${money(latest.amount)}`:`${customer(latest.customerId)?.name||'Cari'} · ${date(latest.date)}`;
-      db.reversals.push({id:uid('reversal'),type,record:structuredClone(latest),scraps:structuredClone(latestScraps),deposits:structuredClone(latestDeposits),services:structuredClone(latestServices),reason,label,balanceBefore:latestBalance,balanceAfter:latestBalance+latestChange,at:new Date().toISOString(),actor:currentUser.name||'Yerel yönetici'});
-      db[listName]=db[listName].filter(x=>x.id!==id);if(latestItem){latestItem.status='stock';for(const movement of db.inventoryMovements.filter(m=>m.sourceType==='sale'&&m.sourceId===id&&m.type==='sale_use'))db.inventoryMovements.push({...movement,id:uid('stock_move'),type:'sale_reversal',quantity:Math.abs(n(movement.quantity)),sourceType:'sale_reversal',note:'Satış geri alındı; ürün stoğa iade edildi'});db.scrapBatteries=db.scrapBatteries.filter(s=>s.saleId!==id);db.scrapDeposits=db.scrapDeposits.filter(d=>d.saleId!==id);db.services=db.services.filter(s=>s.saleId!==id);refreshWeightedStockAverage(latestItem.modelId);}
-      addAudit('reversal',`${label} geri alındı: ${reason}`);root.remove();save();toast('İşlem geri alındı; geçmiş kaydı saklandı.');if(done)done();
+      event.preventDefault();try{applyTransactionReversal(type,id,getForm(event.currentTarget).reason);root.remove();toast('İşlem geri alındı; geçmiş kaydı saklandı.');if(done)done();}catch(error){toast(error.message||'İşlem geri alınamadı.',true);}
     });
   }
 

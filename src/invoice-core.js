@@ -145,8 +145,10 @@
     const m=dateRow.match(/(\d{2})[.\-/](\d{2})[.\-/](\d{4})/);
     const invoiceDate=m?`${m[3]}-${m[2]}-${m[1]}`:'';
     if(Array.isArray(tableRows)&&tableRows.length>lines.length){
-      const decimalCell=cell=>{
+      const lowConfidenceCells=new Set();
+      const decimalCell=(cell,fieldName)=>{
         if(!cell)return '';
+        if(Number.isFinite(Number(cell.confidence))&&Number(cell.confidence)<70){lowConfidenceCells.add(fieldName);return '';}
         const text=String(cell.text||'').replace(/\s+/g,'');
         const match=text.match(/\d[\d.,]*[.,]\d{2}(?!\d)/);
         if(!match)return '';
@@ -162,22 +164,22 @@
           if(capacity)matches=(models||[]).filter(m=>{const brand=norm(m.brand),spec=norm(`${m.capacity||''} ${m.name||''}`),type=norm(`${m.technology||''} ${m.name||''}`);return brand&&label.includes(brand)&&new RegExp(`(?:^|[^0-9])${capacity}\\s*AH(?:[^A-Z0-9]|$)`).test(spec)&&(!technology||type.includes(technology));});
         }
         const qty=String(cells.quantity?.text||'').match(/^\s*(\d{1,3})\s*(?:adet|ade|ad\b)?/i);
-        const draft={modelId:matches.length===1?matches[0].id:'',quantity:qty?Number(qty[1]):'',unitPrice:decimalCell(cells.unitPrice),gross:decimalCell(cells.gross),discountRate:decimalCell(cells.discountRate),discount:decimalCell(cells.discount),vatRate:decimalCell(cells.vatRate),vat:decimalCell(cells.vat),serials:[],ocrLabel:String(row.label||'')};
+        const draft={modelId:matches.length===1?matches[0].id:'',quantity:qty?Number(qty[1]):'',unitPrice:decimalCell(cells.unitPrice,'unitPrice'),gross:decimalCell(cells.gross,'gross'),discountRate:decimalCell(cells.discountRate,'discountRate'),discount:decimalCell(cells.discount,'discount'),vatRate:decimalCell(cells.vatRate,'vatRate'),vat:decimalCell(cells.vat,'vat'),serials:[],ocrLabel:String(row.label||'')};
         let discountEstimated=draft.discount==='';
         if(draft.discountRate!==''&&draft.discountRate>100)draft.discountRate='';
         if(draft.vatRate!==''&&draft.vatRate>100)draft.vatRate='';
         if(draft.gross!==''&&draft.unitPrice!==''&&draft.quantity===''&&draft.unitPrice>0){const inferred=Math.round(draft.gross/draft.unitPrice);if(inferred>0&&inferred<=999&&Math.abs(draft.gross-draft.unitPrice*inferred)<=Math.max(.1,draft.unitPrice*.01))draft.quantity=inferred;}
-        if(draft.gross===''&&draft.unitPrice!==''&&draft.quantity!=='')draft.gross=Math.round(draft.unitPrice*draft.quantity*100)/100;
-        if(draft.discount===''&&draft.discountRate!==''&&draft.gross!=='')draft.discount=Math.round(draft.gross*draft.discountRate)/100;
+        if(draft.gross===''&&draft.unitPrice!==''&&draft.quantity!==''&&!lowConfidenceCells.has('gross'))draft.gross=Math.round(draft.unitPrice*draft.quantity*100)/100;
+        if(draft.discount===''&&draft.discountRate!==''&&draft.gross!==''&&!lowConfidenceCells.has('discount'))draft.discount=Math.round(draft.gross*draft.discountRate)/100;
         if(draft.discountRate===''&&draft.discount!==''&&draft.gross>0){const inferred=Math.round(draft.discount/draft.gross*10000)/100;if(inferred>=0&&inferred<=100)draft.discountRate=inferred;}
         if(draft.vatRate===''&&draft.vat!==''&&draft.gross!==''&&draft.discount!==''){const base=draft.gross-draft.discount;if(base>0){const inferred=Math.round(draft.vat/base*10000)/100;if(inferred>=0&&inferred<=100)draft.vatRate=inferred;}}
-        if(draft.vat===''&&draft.vatRate!==''&&draft.gross!==''&&draft.discount!=='')draft.vat=Math.round((draft.gross-draft.discount)*draft.vatRate)/100;
+        if(draft.vat===''&&draft.vatRate!==''&&draft.gross!==''&&draft.discount!==''&&!lowConfidenceCells.has('vat'))draft.vat=Math.round((draft.gross-draft.discount)*draft.vatRate)/100;
         if(profile.layout==='karat'&&draft.gross!==''&&draft.quantity!==''&&draft.unitPrice!==''&&Math.abs(draft.gross-draft.unitPrice*draft.quantity)>draft.quantity){const inferred=Math.round(draft.gross/draft.quantity*100)/100;if(Math.abs(inferred-draft.unitPrice)<=inferred*.15)draft.unitPrice=inferred;}
         if(draft.gross!==''&&draft.unitPrice!==''&&draft.quantity!==''&&Math.abs(Math.round(draft.gross*100)-Math.round(draft.unitPrice*100)*draft.quantity)>draft.quantity)draft.gross='';
         if(draft.gross!==''&&draft.discount!==''&&draft.discountRate!==''&&Math.abs(Math.round(draft.discount*100)-Math.round(draft.gross*100*draft.discountRate/100))>10){draft.discount='';discountEstimated=true;}
         if(draft.gross!==''&&draft.discount!==''&&draft.vat!==''&&draft.vatRate!==''&&Math.abs(Math.round(draft.vat*100)-Math.round((draft.gross-draft.discount)*draft.vatRate))>1)draft.vat='';
-        if(draft.gross!==''&&draft.discountRate!==''&&draft.discountRate<=100){const calculated=Math.round(draft.gross*draft.discountRate)/100;if(draft.discount===''||Math.abs(draft.discount-calculated)>.05){draft.discount=calculated;discountEstimated=true;}}
-        if(draft.gross!==''&&draft.discount!==''&&draft.vatRate!==''&&draft.vatRate<=100){const calculated=Math.round((draft.gross-draft.discount)*draft.vatRate)/100;if(draft.vat===''||Math.abs(draft.vat-calculated)>.03)draft.vat=calculated;}
+        if(draft.gross!==''&&draft.discountRate!==''&&draft.discountRate<=100&&!lowConfidenceCells.has('discount')){const calculated=Math.round(draft.gross*draft.discountRate)/100;if(draft.discount===''||Math.abs(draft.discount-calculated)>.05){draft.discount=calculated;discountEstimated=true;}}
+        if(draft.gross!==''&&draft.discount!==''&&draft.vatRate!==''&&draft.vatRate<=100&&!lowConfidenceCells.has('vat')){const calculated=Math.round((draft.gross-draft.discount)*draft.vatRate)/100;if(draft.vat===''||Math.abs(draft.vat-calculated)>.03)draft.vat=calculated;}
         draft.ocrDiscountEstimated=discountEstimated;
         return draft;
       });

@@ -11,10 +11,10 @@ function karat() {
     ['N70',3,7854.17,23562.50,21.15,4983.47,3715.81], ['N70',3,7854.17,23562.50,100,23562.50,0]
   ].map(([modelId, quantity, unitPrice, gross, discountRate, discount, vat], index) => ({ modelId, quantity, unitPrice, gross, discountRate, discount, vatRate:20, vat, serials:Array.from({length:quantity},(_,n)=>`TEST-${index}-${n}`) }));
 }
-function setup() {const lines=karat();return {data:{supplierId:'s',invoiceNo:'F-1',date:'2026-12-19',payment:'paid',allocate:true,lines,expected:{gross:150145.83,discount:51797.85,net:98347.98,vat:19669.60,total:118017.58}},state:{suppliers:[{id:'s'}],models:[...new Set(lines.map(l=>l.modelId))].map(id=>({id})),items:[],purchaseInvoices:[]}};}
+function setup() {const lines=karat();return {data:{supplierId:'s',invoiceNo:'F-1',date:'2026-12-19',payment:'paid',allocate:true,lines,expected:{gross:150145.83,discount:51797.85,net:98347.98,vat:19669.60,total:118017.58}},state:{suppliers:[{id:'s',name:'KARAT'}],models:[...new Set(lines.map(l=>l.modelId))].map(id=>({id})),items:[],purchaseInvoices:[]}};}
 test('KARAT örneğinde satır ve fatura toplamları kuruşlarıyla eşleşir',()=>{
   const {data,state}=setup(), result=invoice.prepare(data,state);assert.deepEqual(result.totals,{gross:15014583,discount:5179785,net:9834798,vat:1966960,total:11801758});
-  const units=result.allocated.filter(x=>x.modelId==='N70');assert.equal(units.length,6);assert.equal(units.filter(x=>x.free).length,3);assert.equal(units.filter(x=>x.free).reduce((s,x)=>s+x.net+x.vat,0),0);assert.equal(units.reduce((s,x)=>s+x.net,0),1857903);assert.equal(units.reduce((s,x)=>s+x.managementNet,0),1857903);assert.deepEqual([...new Set(units.map(x=>x.managementNet))],[309651,309650]);
+  const units=result.allocated.filter(x=>x.modelId==='N70');assert.equal(units.length,6);assert.equal(units.filter(x=>x.free).length,3);assert.equal(units.filter(x=>x.free).reduce((s,x)=>s+x.net+x.vat,0),0);assert.equal(units.reduce((s,x)=>s+x.net,0),1857903);assert.equal(units.reduce((s,x)=>s+x.managementNet,0),1857903);assert.deepEqual([...new Set(units.map(x=>x.managementNet))],[309650.5]);
 });
 test('seri tekrarı, fatura tekrarı ve yanlış toplam işlenmez',()=>{
   let {data,state}=setup();data.expected.total++;assert.throws(()=>invoice.prepare(data,state),/toplamları/);

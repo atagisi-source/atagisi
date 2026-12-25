@@ -79,6 +79,71 @@
     }
     return { invoiceNo, ...calculated, allocated, costAllocationApplied };
   }
+  function proportionalAllocation(total, weights) {
+    const denominator = weights.reduce((sum, value) => sum + value, 0);
+    if (!denominator || !Number.isSafeInteger(total) || total < 0) throw Error('Fiyat farkı dağıtımı için geçerli maliyet tabanı bulunamadı.');
+    const parts = weights.map((weight, index) => {
+      const exact = total * weight / denominator;
+      return { index, amount: Math.floor(exact), remainder: exact - Math.floor(exact) };
+    });
+    let left = total - parts.reduce((sum, part) => sum + part.amount, 0);
+    for (const part of [...parts].sort((a, b) => b.remainder - a.remainder || a.index - b.index).slice(0, left)) part.amount++;
+    return parts.map(part => part.amount);
+  }
+  function preparePriceDifference(data, state) {
+    const invoice = (state.purchaseInvoices || []).find(row => row.id === data.invoiceId);
+    const invoiceNo = String(data.invoiceNo || '').trim();
+    if (!invoice) throw Error('İlişkili alış faturası bulunamadı.');
+    if (!invoiceNo || !/^\d{4}-\d{2}-\d{2}$/.test(data.date || '')) throw Error('Fiyat farkı fatura numarası ve tarihi gereklidir.');
+    if (data.supplierId && data.supplierId !== invoice.supplierId) throw Error('Fiyat farkı faturası alış faturasıyla aynı tedarikçiye ait olmalıdır.');
+    const normalized = invoiceNo.toLocaleUpperCase('tr-TR');
+    const duplicates = (state.purchaseInvoices || []).some(row => (row.priceDifferences || []).some(diff => diff.supplierId === invoice.supplierId && String(diff.invoiceNo || '').trim().toLocaleUpperCase('tr-TR') === normalized));
+    if (duplicates) throw Error('Bu tedarikçi ve fiyat farkı fatura numarası daha önce kaydedilmiş.');
+    const net = cents(data.netAmount, 'KDV hariç fiyat farkı');
+    const vatRate = rate(data.vatRate, 'Fiyat farkı KDV oranı');
+    const vat = Math.round(net * vatRate / 100), total = net + vat;
+    const previous = (invoice.priceDifferences || []).filter(row => row.status !== 'reversed').reduce((sum, row) => sum + Number(row.netAmount || 0), 0);
+    if (!Number.isSafeInteger(invoice.totals?.net) || net <= 0 || previous + net > invoice.totals.net) throw Error('Fiyat farkı, faturanın kalan KDV hariç alış maliyetini aşamaz.');
+    const lines = invoice.lines || [], positive = lines.map(line => Number(line.net || 0));
+    if (positive.some(value => !Number.isSafeInteger(value) || value < 0) || positive.reduce((sum, value) => sum + value, 0) !== invoice.totals.net) throw Error('Alış faturası satır maliyetleri doğrulanamadı.');
+    const lineNet = proportionalAllocation(net, positive), lineVat = proportionalAllocation(vat, lineNet);
+    const modelGroups = new Map();
+    lines.forEach((line, lineIndex) => {
+      const group = modelGroups.get(line.modelId) || { modelId: line.modelId, quantity: 0, netReduction: 0, lineIndexes: [] };
+      group.quantity += Number(line.quantity); group.netReduction += lineNet[lineIndex]; group.lineIndexes.push(lineIndex); modelGroups.set(line.modelId, group);
+    });
+    const itemBySerial = new Map((state.items || []).filter(item => item.purchaseInvoiceId === invoice.id).map(item => [String(item.serial || '').trim().toLocaleUpperCase('tr-TR'), item]));
+    const itemChanges = [];
+    for (const group of modelGroups.values()) {
+      if (!Number.isSafeInteger(group.quantity) || group.quantity < 1) throw Error('Fatura model miktarı doğrulanamadı.');
+      const managementPerUnit = group.netReduction / group.quantity / 100;
+      for (const lineIndex of group.lineIndexes) {
+        const line = lines[lineIndex], serials = Array.isArray(line.serials) ? line.serials : [];
+        if (serials.length !== line.quantity) throw Error(`${line.modelId}: seri numaraları fatura miktarıyla uyuşmuyor.`);
+        const netParts = proportionalAllocation(lineNet[lineIndex], Array.from({ length: line.quantity }, () => 1));
+        const vatParts = proportionalAllocation(lineVat[lineIndex], Array.from({ length: line.quantity }, () => 1));
+        serials.forEach((serial, index) => {
+          const item = itemBySerial.get(String(serial || '').trim().toLocaleUpperCase('tr-TR'));
+          if (!item || item.modelId !== line.modelId) throw Error(`${serial || line.modelId}: faturaya bağlı seri kaydı eksik veya modeli farklı.`);
+          itemChanges.push({ itemId: item.id, serial: item.serial, modelId: line.modelId, lineIndex, invoiceNetReduction: netParts[index] / 100, vatReduction: vatParts[index] / 100, managementNetReduction: managementPerUnit });
+        });
+      }
+    }
+    if (itemChanges.length !== invoice.itemIds?.length) throw Error('Faturadaki seri numarası adedi doğrulanamadı.');
+    return { invoiceId: invoice.id, supplierId: invoice.supplierId, invoiceNo, date: data.date, vatRate, netAmount: net / 100, vatAmount: vat / 100, totalAmount: total / 100, netCents: net, vatCents: vat, totalCents: total, lineAllocations: lines.map((line, index) => ({ lineIndex: index, modelId: line.modelId, netReduction: lineNet[index] / 100, vatReduction: lineVat[index] / 100 })), modelAllocations: [...modelGroups.values()].map(group => ({ modelId: group.modelId, quantity: group.quantity, netReduction: group.netReduction / 100, unitReduction: group.netReduction / group.quantity / 100 })), itemChanges };
+  }
+  function balanceRoundedModelTotals(rows, totalCents) {
+    if (!Array.isArray(rows) || !rows.length || !Number.isSafeInteger(totalCents)) throw Error('Model maliyet toplamı dengelenemedi.');
+    const balanced = rows.map(row => {
+      const quantity = Number(row.quantity), unitCost = Number(row.unitCost);
+      if (!Number.isSafeInteger(quantity) || quantity < 1 || !Number.isFinite(unitCost) || unitCost < 0) throw Error('Model adet veya maliyet bilgisi geçersiz.');
+      const displayUnitCents = Math.round(unitCost * 100);
+      return { ...row, displayUnitCents, displayTotalCents: displayUnitCents * quantity, balanceCents: 0 };
+    });
+    const difference = totalCents - balanced.reduce((sum, row) => sum + row.displayTotalCents, 0), last = balanced.at(-1);
+    last.displayTotalCents += difference; last.balanceCents = difference;
+    return balanced;
+  }
   function productDraft(label, defaultBrand = '') {
     const name=String(label||'').trim().replace(/\s+/g,' ');
     const code=name.match(/^([A-Za-z0-9][A-Za-z0-9-]{1,19})(?:\s|$)/)?.[1]||'';
@@ -86,6 +151,37 @@
     const voltage=name.match(/\b(\d{1,2})\s*V(?=\d|\s|$)/i)?.[1]||'';
     const technology=name.match(/\b(AGM|EFB|SLI)\b/i)?.[1]?.toUpperCase()||'';
     return {brand:String(defaultBrand||'').trim(),code,name,capacity:capacity?`${capacity}Ah`:'',voltage,technology};
+  }
+  function extractSupplierInfo(blocks) {
+    const groups=[];
+    for(const block of (Array.isArray(blocks)?blocks:[]).filter(item=>item&&typeof item.text==='string'&&Number.isFinite(Number(item.x))&&Number.isFinite(Number(item.y))).sort((a,b)=>Number(a.page||0)-Number(b.page||0)||Number(b.y)-Number(a.y))){
+      const page=Number(block.page||0),y=Number(block.y);let group=groups.find(item=>item.page===page&&Math.abs(item.y-y)<0.004);
+      if(!group){group={page,y,blocks:[]};groups.push(group);}group.blocks.push(block);
+    }
+    const rows=groups.map(group=>group.blocks.sort((a,b)=>Number(a.x)-Number(b.x)).map(item=>item.text.trim()).filter(Boolean).join(' ')).filter(Boolean);
+    const company=/\b(?:A\.?\s*[ŞS]\.?|LTD\.?\s*(?:[ŞS]Tİ?\.?|STI\.?)?|LİMİTED\s+ŞİRKETİ|LIMITED\s+COMPANY)(?![A-Z0-9])/i;
+    const firstVkn=rows.findIndex(row=>/\bVKN\s*[:：]?\s*\d[\d\s]{8,14}\b/i.test(row));
+    const supplierBlockEnd=firstVkn>=0?firstVkn:rows.length;
+    const nameIndex=rows.findIndex((row,index)=>index<supplierBlockEnd&&company.test(row));
+    if(nameIndex<0)return null;
+    const name=rows[nameIndex].trim();
+    const details=[];
+    for(const row of rows.slice(nameIndex+1)){
+      if(/\b(?:TEL|TELEFON|FAX|WEB\s*S[Iİ]TES[Iİ]|E-?POSTA|VERG[Iİ]\s*DA[Iİ]RES[Iİ]|MERS[Iİ]S|VKN|T\.C\.|ETTN|E-FATURA)\s*[:：]/i.test(row))break;
+      if(/Çıkış\s+Depo\s+Adresi/i.test(row))break;
+      if(details.length<4)details.push(row.trim());
+    }
+    const metadata=rows.slice(nameIndex,firstVkn>=0?firstVkn+1:undefined).join(' ');
+    const findValue=(regex,source=metadata)=>source.match(regex)?.[1]?.trim()||'';
+    const taxNo=findValue(/\bVKN\s*[:：]?\s*(\d[\d\s]{8,14})\b/i).replace(/\D/g,'');
+    const taxOffice=findValue(/Vergi\s*Dairesi\s*[:：]?\s*(.+?)(?=\s+MERS[Iİ]S|$)/i);
+    const phoneRow=rows.slice(nameIndex,firstVkn>=0?firstVkn+1:undefined).find(row=>/\bTel\s*:/i.test(row))||'';
+    const phone=findValue(/\bTel\s*:\s*(.+?)(?=\s+Fax\s*:|$)/i,phoneRow);
+    const email=findValue(/\bE-?Posta\s*:\s*([^\s]+)/i);
+    const normalized=name.toLocaleUpperCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    const brandText=rows.slice(nameIndex,firstVkn>=0?firstVkn+1:undefined).join(' ');
+    const brand=['VARTA','MUTLU','BOSCH','YUASA','İNCİ','EXIDE','AKO'].find(value=>brandText.toLocaleUpperCase('tr-TR').includes(value.toLocaleUpperCase('tr-TR'))) || '';
+    return {name,taxNo,phone,email,taxOffice,address:details.join(', '),defaultBrand:brand,invoiceLayout:normalized.includes('KARAT')?'karat':'generic'};
   }
   function parseOCR(blocks, models, tableRows = [], profile = {}) {
     const groups=[];
@@ -211,5 +307,5 @@
     if(expected.vat==null&&lines.length&&lines.every(line=>typeof line.vat==='number'&&Number.isFinite(line.vat)))expected.vat=Math.round(lines.reduce((sum,line)=>sum+line.vat,0)*100)/100;
     return {lines,expected,textRows,invoiceNo,invoiceDate};
   }
-  return { calculate, prepare, parseOCR, productDraft };
+  return { calculate, prepare, preparePriceDifference, balanceRoundedModelTotals, parseOCR, productDraft, extractSupplierInfo };
 });

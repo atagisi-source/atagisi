@@ -598,6 +598,7 @@
     const cloudConnected = cloudStatus.state === 'connected' || cloudStatus.state === 'syncing' || cloudStatus.state === 'remote-changed' || cloudStatus.state === 'conflict';
     const accountLabel = cloudConnected ? `☁ ${cloudStatus.email || 'Bulut hesabı'}` : cloudStatus.state === 'unavailable' ? 'Bulut ayarını kontrol edin' : 'Buluta bağlan';
     const footerLabel = cloudConnected ? (cloudStatus.state === 'syncing' ? 'Buluta kaydediliyor…' : cloudStatus.state === 'remote-changed' ? 'Bulutta yeni sürüm var' : cloudStatus.state === 'conflict' ? 'Bulut eşitlemesi durdu' : 'Buluta bağlı') : 'Yerel kayıt modu · Bulut için giriş yapın';
+    const mobileTabs = [['dashboard','Ana Sayfa'],['quick','Satış'],['workorders','İş Emri'],['inventory','Stok']].filter(([id]) => canViewPage(id) && (!isService() || serviceViews.has(id)));
     return `<div class="shell role-${esc(currentUser.role)}">
       <aside class="sidebar">
         <div class="brand"><div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="4" y="6" width="16" height="14" rx="2.5"/><path d="M9 6V4h6v2M12 9l-2 4h3l-1 4 3-5h-3l1-3"/></svg></div><div><strong>Rehber Oto</strong><small>İşletme Yönetim Sistemi</small></div></div>
@@ -622,11 +623,15 @@
         <div class="sidebar-footer" data-cloud-footer>${esc(footerLabel)}</div>
       </aside>
       <main class="main">
-        <header class="topbar"><div class="topbar-brand"><h1>Rehber Oto Teknoloji</h1><p>İşletme Yönetim Sistemi</p></div>${globalSearchMarkup()}<button class="user-chip" data-action="cloud-account">${esc(accountLabel)}</button></header>
-        <details class="mobile-menu"><summary>☰ Menü <span>Sayfaları göster</span></summary><nav class="mobile-nav" aria-label="Ana menü">
+        <header class="topbar"><div class="topbar-brand"><h1>Rehber Oto Teknoloji</h1><p>İşletme Yönetim Sistemi</p></div>${globalSearchMarkup()}<button class="user-chip" data-action="cloud-account" aria-label="Bulut hesabı ve bağlantı durumu" title="${esc(accountLabel)}">${esc(accountLabel)}</button></header>
+        <details class="mobile-menu" id="mobile-menu-panel"><summary>Menü</summary><nav class="mobile-nav" aria-label="Ana menü">
           ${nav('dashboard', 'Genel Bakış')}${nav('inventory', 'Stok')}${nav('quick', 'Hızlı Satış')}${nav('sales', 'Satışlar')}${nav('customers', 'Cariler')}${nav('suppliers', 'Tedarikçiler')}${nav('scrap', 'Hurda / Depozito')}${isService()?nav('vehicles','Araçlar'):''}${nav('services', 'Yerinde Hizmetler')}${nav('products', 'Ürün ve Hizmetler')}${nav('workorders', 'İş Emirleri')}${nav('appointments', 'Randevular')}${nav('cash', 'Kasa ve Banka')}${nav('warranty', 'Garanti')}${nav('reports', 'Raporlar')}${nav('settings', 'Ayarlar')}
         </nav></details>
         <section class="content">${content}</section>
+        <nav class="mobile-tabbar" aria-label="Hızlı gezinme" style="--mobile-tab-count:${mobileTabs.length + 1}">
+          ${mobileTabs.map(([id,label]) => mobileTab(id,label)).join('')}
+          <button type="button" class="mobile-tab mobile-tab-menu" data-mobile-menu-toggle aria-controls="mobile-menu-panel" aria-expanded="false"><span class="mobile-tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M4 6h16M4 12h16M4 18h16"/></svg></span><span>Menü</span></button>
+        </nav>
       </main>
     </div>`;
   }
@@ -652,6 +657,7 @@
     return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">${icons[id]||icons.dashboard}</svg>`;
   }
   function nav(id, label) { if (!canViewPage(id) || (isService() && !serviceViews.has(id))) return ''; return `<button type="button" data-view="${id}" class="${activeView === id ? 'active' : ''}"${activeView === id?' aria-current="page"':''}><span class="nav-icon">${navIcon(id)}</span><span class="nav-label">${esc(label)}</span></button>`; }
+  function mobileTab(id,label) { return `<button type="button" data-view="${id}" class="mobile-tab${activeView === id ? ' active' : ''}"${activeView === id?' aria-current="page"':''}><span class="mobile-tab-icon" aria-hidden="true">${navIcon(id)}</span><span>${esc(label)}</span></button>`; }
   function heading(title, subtitle, actions = '') { return `<div class="view-heading"><div><h2>${title}</h2><p>${subtitle}</p></div><div class="button-row">${actions}</div></div>`; }
 
   function dashboardView() {
@@ -688,7 +694,7 @@
         <div class="dashboard-action-heading"><h3>Hızlı işlemler</h3><span>Günlük kayıt ve aramalar</span></div>
         <div class="dashboard-action-primary-grid"><button class="btn primary" data-action="workorder-quick">+ Hızlı iş emri</button><button class="btn primary dashboard-sale-action" data-action="open-sale">+ Hızlı satış · QR / plaka</button></div>
         <div class="dashboard-action-secondary-row"><button class="btn outline" data-action="open-incoming">+ Alış girişi</button><a class="btn outline varta-shortcut" href="https://www.varta-automotive.com/tr-tr/aku-bulucu" target="_blank" rel="noopener noreferrer">Varta akü bulucu ↗</a></div>
-        <p class="dashboard-install-tip">iPhone’da uygulamayı ana ekrana eklemek için Safari’de Paylaş → Ana Ekrana Ekle’yi seçin.</p>
+        ${location.protocol === 'capacitor:' ? '' : '<p class="dashboard-install-tip">iPhone’da uygulamayı ana ekrana eklemek için Safari’de Paylaş → Ana Ekrana Ekle’yi seçin.</p>'}
       </section>
       <section class="panel dashboard-attention"><div class="panel-header"><div><h3>Günlük takip</h3><span>İşlem bekleyen kayıtları açın</span></div><span>${attention.length} konu</span></div><div class="panel-body">${attention.length?'<div class="dashboard-attention-list">'+attention.map(task=>'<button type="button" class="dashboard-attention-item" data-view="'+task.view+'"><span class="dashboard-attention-count">'+task.count+'</span><span><strong>'+esc(task.title)+'</strong><small>'+esc(task.detail)+'</small></span><span class="dashboard-attention-arrow" aria-hidden="true">›</span></button>').join('')+'</div>':'<div class="dashboard-all-clear"><strong>Şu an takip gerektiren açık konu yok.</strong><span>Yeni kayıtlar ve güncellemeler burada görünür.</span></div>'}</div></section>
       <div class="dashboard-summary-heading"><h3>Özet göstergeler</h3><span>Stok, cari ve günlük iş durumu</span></div>
@@ -1334,6 +1340,12 @@
 
   function bindPage() {
     $$('[data-view]').forEach(b => b.addEventListener('click', () => { if(!canViewPage(b.dataset.view))return toast('Bu bölümü görüntüleme yetkiniz yok.',true);activeView = b.dataset.view; query = ''; render(); window.scrollTo({ top: 0, behavior: 'auto' }); }));
+    const mobileMenu = $('#mobile-menu-panel');
+    $$('[data-mobile-menu-toggle]').forEach(button => button.addEventListener('click', () => {
+      if (!mobileMenu) return;
+      mobileMenu.open = !mobileMenu.open;
+      button.setAttribute('aria-expanded', String(mobileMenu.open));
+    }));
     $$('[data-action]').forEach(b => b.addEventListener('click', () => handleAction(b.dataset.action, b.dataset.id)));
     const globalInput=$('#global-search-input'),globalResults=$('#global-search-results');
     if(globalInput&&globalResults){

@@ -2267,6 +2267,7 @@
 
   window.rehberAppApi = {
     snapshot: () => structuredClone(db),
+    emptyState: () => structuredClone(normalize(emptyState())),
     normalizeState: state => structuredClone(normalize(state)),
     clearState: () => {
       db = normalize(emptyState());

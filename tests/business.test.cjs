@@ -6,7 +6,7 @@ const path = require('node:path');
 
 function app() {
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
-  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; globalThis.testApi = { db, getDb: () => db, save, resetEmpty, restoreReset, normalize, modelFields, modelDuplicate, balance, supplierBalance, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, undoPurchaseInvoice, recordSale, recordQuickWorkOrder, appendInventoryConsumption, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeExpenseTotals, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, netProfitReport, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setQuery: value => { query = value; } };');
+  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; globalThis.testApi = { db, getDb: () => db, save, resetEmpty, restoreReset, normalize, modelFields, modelDuplicate, balance, supplierBalance, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, undoPurchaseInvoice, recordSale, recordSaleBatch, recordQuickWorkOrder, appendInventoryConsumption, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeExpenseTotals, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, netProfitReport, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setQuery: value => { query = value; } };');
   assert.notEqual(instrumented, source);
   const values = new Map();
   const context = { document: { addEventListener: () => {} }, window: { isSecureContext: true, dispatchEvent: () => {}, addEventListener: () => {}, print: () => {} }, CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options?.detail; } }, InvoiceCore: require('../src/invoice-core.js'), localStorage: { getItem: key => values.get(key) ?? null, setItem: (key,value) => values.set(key,String(value)) }, confirm: () => true, prompt: () => 'Yanlış teslim', structuredClone, Intl, Date, Math, Number, String, Array, Object, JSON };
@@ -349,4 +349,29 @@ test('aynı katalog ürünü satış sepetine mükerrer eklenemez ve yetersiz st
   const a=saleSetup();a.db.products=[{id:'filter',name:'Filtre',barcode:'12345670',kind:'product',openingQty:1,unitCost:10,salePrice:20,vatRate:20,purchaseVatRate:20,active:true}];
   assert.throws(()=>a.recordSale(saleFields({scrapMode:'received',scrapAmount:'0'}),'m',[{productId:'filter',quantity:1},{productId:'filter',quantity:1}]),/birden fazla satıra/);assert.equal(a.db.sales.length,0);assert.equal(a.db.items[0].status,'stock');
   assert.throws(()=>a.recordSale(saleFields({scrapMode:'received',scrapAmount:'0'}),'m',[{productId:'filter',quantity:2}]),/stokta yetersiz/);assert.equal(a.db.sales.length,0);assert.equal(a.db.items[0].status,'stock');assert.equal(a.businessProductStock('filter'),1);
+});
+
+
+test('toplu satış her aküyü ayrı seri ve garanti kaydıyla işler; ortak eski akü, tahsilat ve ürün tek kez işlenir',()=>{
+  const a=saleSetup();
+  a.db.items.push({id:'i2',serial:'BAT-002',modelId:'m',status:'stock',costPrice:4000});
+  a.db.products.push({id:'oil',name:'Motor yağı',kind:'product',openingQty:2,unitCost:20,purchaseVatRate:20,salePrice:100,vatRate:20});
+  const sales=a.recordSaleBatch(saleFields({salePaymentAmount:'300',salePaymentMethod:'cash'}),'m',[{itemId:'i',priceInput:'5000'},{itemId:'i2',priceInput:'6000'}],[{productId:'oil',quantity:1}]);
+  const db=a.getDb();assert.equal(sales.length,2);assert.deepEqual(db.sales.map(s=>s.itemId),['i2','i']);
+  assert.equal(db.items.every(item=>item.status==='sold'),true);
+  assert.equal(db.sales[0].warrantyEnd,'2028-12-23');assert.equal(db.sales[1].warrantyEnd,'2028-12-23');
+  assert.equal(db.scrapBatteries.length,1);assert.equal(db.payments.length,1);assert.equal(db.inventoryMovements.length,1);
+  assert.equal(db.sales[0].productLines.length,1);assert.equal(db.sales[1].productLines.length,0);
+  assert.equal(a.businessProductStock('oil'),1);assert.equal(a.balance('c'),10300);
+  assert.throws(()=>a.recordSaleBatch(saleFields(),'m',[{itemId:'i',priceInput:'5000'},{itemId:'i',priceInput:'5000'}]),/yalnızca bir kez/);
+  assert.equal(a.getDb().sales.length,2);
+});
+
+test('toplu satış fiyat veya stok doğrulamasında kayıtların hiçbirini kısmen satmaz',()=>{
+  const a=saleSetup();a.db.items.push({id:'i2',serial:'BAT-002',modelId:'m',status:'stock',costPrice:4000});
+  assert.throws(()=>a.recordSaleBatch(saleFields(),'m',[{itemId:'i',priceInput:'5000'},{itemId:'i2',priceInput:''}]),/satış fiyatı girin/);
+  assert.equal(a.getDb().sales.length,0);assert.equal(a.getDb().items.every(item=>item.status==='stock'),true);
+  a.getDb().items[1].status='sold';
+  assert.throws(()=>a.recordSaleBatch(saleFields(),'m',[{itemId:'i',priceInput:'5000'},{itemId:'i2',priceInput:'5000'}]),/satılabilir stokta değil/);
+  assert.equal(a.db.sales.length,0);assert.equal(a.db.items[0].status,'stock');
 });

@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'rehber-oto-shell-';
-const CACHE_NAME = 'rehber-oto-shell-v20';
+const CACHE_NAME = 'rehber-oto-shell-v21';
 const SHELL_FILES = [
   '/',
   '/index.html',
@@ -8,12 +8,12 @@ const SHELL_FILES = [
   '/icons/app-icon-180.png',
   '/icons/app-icon-192.png',
   '/icons/app-icon-512.png',
-  '/src/styles.css?v=20261226-iphone-layout-1',
+  '/src/styles.css?v=20261226-sale-price-1',
   '/src/api-base.js?v=1',
   '/src/invoice-core.js?v=4',
   '/src/supabase-client.bundle.js?v=2',
   '/src/barcode-camera.bundle.js?v=2',
-  '/src/app.js?v=49',
+  '/src/app.js?v=50',
   '/src/cloud-sync.js?v=9'
 ];
 

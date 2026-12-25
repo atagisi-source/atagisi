@@ -352,6 +352,8 @@ tbody tr:hover td { background: #f7fbfe; }
 .inventory-cost-line small { grid-column: 1 / -1; color: #b7cedf; font-size: .68rem; }
 .model-card-head h4 { color: var(--navy); font-size: 1.1rem; }
 .model-price { border: 1px solid #e0edf6; border-radius: 10px; background: #f4f9fd; line-height: 1.45; }
+.model-sale-price { border-color: #cde9d9; background: #f0faf4; color: #08764b; }
+.model-cost-price { background: #f4f9fd; }
 .model-actions { gap: 7px; }
 .quick-product { padding: 17px; }
 .quick-workorder-form { gap: 12px; }

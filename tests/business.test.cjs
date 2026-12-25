@@ -6,7 +6,7 @@ const path = require('node:path');
 
 function app() {
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
-  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; globalThis.testApi = { db, getDb: () => db, save, resetEmpty, restoreReset, normalize, modelFields, modelDuplicate, balance, supplierBalance, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, undoPurchaseInvoice, recordSale, recordQuickWorkOrder, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeExpenseTotals, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, netProfitReport, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setQuery: value => { query = value; } };');
+  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; globalThis.testApi = { db, getDb: () => db, save, resetEmpty, restoreReset, normalize, modelFields, modelDuplicate, balance, supplierBalance, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, undoPurchaseInvoice, recordSale, recordQuickWorkOrder, appendInventoryConsumption, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeExpenseTotals, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, netProfitReport, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setQuery: value => { query = value; } };');
   assert.notEqual(instrumented, source);
   const values = new Map();
   const context = { document: { addEventListener: () => {} }, window: { isSecureContext: true, dispatchEvent: () => {}, addEventListener: () => {}, print: () => {} }, CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options?.detail; } }, InvoiceCore: require('../src/invoice-core.js'), localStorage: { getItem: key => values.get(key) ?? null, setItem: (key,value) => values.set(key,String(value)) }, confirm: () => true, prompt: () => 'Yanlış teslim', structuredClone, Intl, Date, Math, Number, String, Array, Object, JSON };
@@ -50,6 +50,19 @@ test('randevudan açılan hızlı iş emri müşteriyi randevudaki kayıtla sın
   const a=app();a.db.customers.push({id:'owner',name:'Randevu müşterisi'});a.db.appointments.push({id:'appointment-1',customerId:'owner',vehicleId:'',startAt:'2026-12-26T09:00'});
   assert.throws(()=>a.recordQuickWorkOrder({customerName:'Başka müşteri',module:'battery'},{appointmentId:'appointment-1',requestId:'appointment-quick'}),/Randevu başka bir müşteriye bağlı/);
   assert.equal(a.db.customers.length,1);assert.equal(a.db.workOrders.length,0);assert.equal(a.db.appointments[0].workOrderId,undefined);
+});
+
+test('iş emri ürünleri tamamlanırken stoktan bir kez düşer ve maliyet anlık görüntüsü saklanır',()=>{
+  const a=app();a.db.products.push({id:'filter',name:'Yağ filtresi',kind:'product',unit:'adet',openingQty:5,unitCost:425,purchaseVatRate:20});
+  const order={id:'work-1',number:'IS-TEST-001',date:'2026-12-26',lines:[{productId:'filter',quantity:2,unitPrice:700}]};
+  assert.equal(a.appendInventoryConsumption(order),true);assert.equal(a.businessProductStock('filter'),3);assert.equal(order.lines[0].unitCost,425);assert.equal(order.lines[0].purchaseVatRate,20);
+  assert.equal(a.appendInventoryConsumption(order),false);assert.equal(a.businessProductStock('filter'),3);assert.equal(a.db.inventoryMovements.length,1);
+});
+
+test('iş emrinde stok yetersizse hiçbir stok hareketi veya maliyet kopyası yazılmaz',()=>{
+  const a=app();a.db.products.push({id:'filter',name:'Yağ filtresi',kind:'product',openingQty:2,unitCost:425,purchaseVatRate:20});
+  const order={id:'work-2',number:'IS-TEST-002',date:'2026-12-26',lines:[{productId:'filter',quantity:3,unitPrice:700}]};
+  assert.throws(()=>a.appendInventoryConsumption(order),/stokta yetersiz/);assert.equal(a.businessProductStock('filter'),2);assert.equal(a.db.inventoryMovements.length,0);assert.equal(order.lines[0].unitCost,undefined);
 });
 
 test('KARAT bedelsiz ürün maliyeti yalnız aynı modelin ücretli adetlerine dağıtılır',()=>{

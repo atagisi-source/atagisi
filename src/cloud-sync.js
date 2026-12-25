@@ -1,0 +1,557 @@
+/* Cloud persistence for the existing browser-first UI. The local copy remains
+   available, while versioned Supabase snapshots protect concurrent edits. */
+(function () {
+  'use strict';
+
+  const app = window.rehberAppApi;
+  const state = { client: null, session: null, revision: null, active: false, blocked: false, queue: Promise.resolve(), timer: null, poll: null, row: null, seenSession: '', loadingFor: '', inviteActivation: null, syncedHash: null };
+  const pendingInviteKey = 'rehberOtoTakip.pendingEmployeeInviteCode';
+  const cloudBackupPrefix = 'rehberOtoAkuTakip.cloudBackup.';
+  const cloudManagedKey = 'rehberOtoAkuTakip.cloudManaged';
+  const syncedSnapshotKey = 'rehberOtoAkuTakip.cloudSyncedSnapshotHash';
+  state.syncedHash = localStorage.getItem(syncedSnapshotKey);
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const counts = summary => `${summary.models} modeller · ${summary.batteryUnits} seri numaralı akü · ${summary.customers} müşteri · ${summary.sales} satış · ${summary.suppliers} tedarikçi`;
+  const stateCounts = snapshot => {
+    const arrays = Object.fromEntries(Object.entries(snapshot || {}).filter(([, value]) => Array.isArray(value)));
+    const countable = Object.entries(arrays).filter(([key]) => !['expenseCategories', 'assetCategories'].includes(key));
+    return { ...Object.fromEntries(Object.entries(arrays).map(([key, value]) => [key, value.length])), total: countable.reduce((sum, [, rows]) => sum + rows.length, 0) };
+  };
+  const stableValue = value => {
+    if (value === undefined) return 'undefined';
+    if (value === null || typeof value !== 'object') return JSON.stringify(value);
+    if (Array.isArray(value)) return `[${value.map(stableValue).join(',')}]`;
+    return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stableValue(value[key])}`).join(',')}}`;
+  };
+  const snapshotHash = value => {
+    const text = stableValue(value);
+    let hash = 14695981039346656037n;
+    for (let i = 0; i < text.length; i++) hash = BigInt.asUintN(64, (hash ^ BigInt(text.charCodeAt(i))) * 1099511628211n);
+    return `${text.length}:${hash.toString(16)}`;
+  };
+  function rememberSyncedSnapshot(snapshot) {
+    const hash = snapshotHash(snapshot);
+    localStorage.setItem(syncedSnapshotKey, hash);
+    state.syncedHash = hash;
+  }
+  function localMatchesSyncedSnapshot() {
+    const knownHash = state.syncedHash || localStorage.getItem(syncedSnapshotKey);
+    return Boolean(knownHash && snapshotHash(app.snapshot()) === knownHash);
+  }
+  function mergeWorkspaceStates(local, cloud, { preferLocalModels = false } = {}) {
+    const merged = structuredClone(cloud || {}), conflicts = [], additions = {};
+    const names = new Set([...Object.keys(local || {}), ...Object.keys(cloud || {})]);
+    for (const name of names) {
+      const localValue = local?.[name], cloudValue = cloud?.[name];
+      if (Array.isArray(localValue) || Array.isArray(cloudValue)) {
+        if (!Array.isArray(localValue) || !Array.isArray(cloudValue)) { conflicts.push(`${name}: kayıt biçimi farklı`); continue; }
+        const result = [...cloudValue], known = new Map();
+        result.forEach((record, index) => known.set(record && typeof record === 'object' && record.id != null ? `id:${record.id}` : `value:${stableValue(record)}`, index));
+        additions[name] = 0;
+        for (const record of localValue) {
+          const key = record && typeof record === 'object' && record.id != null ? `id:${record.id}` : `value:${stableValue(record)}`;
+          const existingIndex = known.get(key);
+          if (existingIndex === undefined) { known.set(key, result.length); result.push(structuredClone(record)); additions[name]++; }
+          else if (stableValue(result[existingIndex]) !== stableValue(record)) {
+            if (name === 'models' && preferLocalModels) result[existingIndex] = structuredClone(record);
+            else conflicts.push(`${name} · ${record?.id || 'kayıt'}: aynı kimlikte farklı içerik`);
+          }
+        }
+        merged[name] = result;
+      } else if (localValue === undefined) merged[name] = cloudValue;
+      else if (cloudValue === undefined) merged[name] = structuredClone(localValue);
+      else if (stableValue(localValue) !== stableValue(cloudValue)) conflicts.push(`${name}: ayar değeri farklı`);
+      else merged[name] = structuredClone(cloudValue);
+    }
+    const uniqueFields = {
+      items: row => String(row.serial || '').trim().toLocaleUpperCase('tr-TR'),
+      sales: row => String(row.itemId || ''),
+      vehicles: row => String(row.plate || '').toLocaleUpperCase('tr-TR').replace(/[^A-Z0-9]/g, ''),
+      products: row => String(row.barcode || '').trim().toLocaleUpperCase('tr-TR'),
+      purchaseInvoices: row => row.invoiceNo ? `${row.supplierId || ''}|${String(row.invoiceNo).trim().toLocaleUpperCase('tr-TR')}` : '',
+      workOrders: row => String(row.number || '')
+    };
+    for (const [collection, identity] of Object.entries(uniqueFields)) {
+      const localKeys = new Map((local?.[collection] || []).map(row => [identity(row), row]).filter(([key]) => key));
+      const cloudKeys = new Map((cloud?.[collection] || []).map(row => [identity(row), row]).filter(([key]) => key));
+      for (const [key, localRecord] of localKeys) {
+        const cloudRecord = cloudKeys.get(key);
+        if (cloudRecord && localRecord.id !== cloudRecord.id) conflicts.push(`${collection} · aynı benzersiz değer farklı kayıtlarda`);
+      }
+    }
+    return { state: merged, conflicts: [...new Set(conflicts)], additions };
+  }
+  const localSummary = () => app.localSummary();
+  const status = (name, extra = {}) => app.setCloudStatus({ state: name, email: state.session?.user?.email || '', revision: state.revision, ...extra });
+  const modal = (title, html) => {
+    document.querySelector('[data-cloud-modal]')?.remove();
+    const root = document.createElement('div');
+    root.dataset.cloudModal = 'true';
+    root.className = 'modal-backdrop';
+    root.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="modal-head"><h3>${esc(title)}</h3><button class="close" data-cloud-close aria-label="Kapat">×</button></div><div class="form" style="padding:0">${html}</div></section>`;
+    root.addEventListener('click', event => { if (event.target === root || event.target.closest('[data-cloud-close]')) root.remove(); });
+    document.body.append(root);
+    return root;
+  };
+  const closeModal = () => document.querySelector('[data-cloud-modal]')?.remove();
+
+  async function acceptPendingInvite(session = state.session) {
+    const code = localStorage.getItem(pendingInviteKey);
+    if (!code || !session?.user) return null;
+    if (state.inviteActivation) return state.inviteActivation;
+    state.inviteActivation = (async () => {
+      const { data, error } = await state.client.rpc('accept_rehber_employee_invite', { p_code: code });
+      if (error) throw error;
+      localStorage.removeItem(pendingInviteKey);
+      return data;
+    })();
+    try { return await state.inviteActivation; }
+    finally { state.inviteActivation = null; }
+  }
+
+  function openLogin(message = '') {
+    if (!state.client) {
+      modal('Supabase bulut hesabı', `<p class="form-note">${esc(window.rehberSupabaseConnection?.message || 'Supabase bağlantısı hazırlanıyor. Biraz sonra yeniden deneyin.')}</p><div class="form-actions"><button type="button" class="btn outline" data-cloud-close>Kapat</button></div>`);
+      return;
+    }
+    const root = modal('Supabase bulut hesabı', `<p class="form-note">Bulut kayıtlarına erişmek için bu kuruluşun yöneticisi veya yetkili kullanıcısı olarak giriş yapın. Parolanız yalnızca Supabase Auth’a gönderilir; uygulama veritabanında saklanmaz.</p>${message ? `<p class="form-note" role="status">${esc(message)}</p>` : ''}<form id="cloud-login-form"><div class="field"><label>E-posta</label><input type="email" name="email" autocomplete="username" required></div><div class="field"><label>Parola</label><input type="password" name="password" autocomplete="current-password" required></div><div class="form-actions"><button type="button" class="btn outline" data-cloud-close>Kapat</button><button type="submit" class="btn primary">Giriş yap</button></div></form><details style="margin-top:16px"><summary>Personel davetiyle hesap aç</summary><form id="cloud-register-form" style="margin-top:14px"><p class="form-note">Yöneticinizin verdiği davet kodunu ve davet edilen e-posta adresini kullanın. Parola Supabase Auth’ta tutulur.</p><div class="field"><label>Ad soyad</label><input name="displayName" maxlength="120" required></div><div class="field"><label>Davet e-postası</label><input type="email" name="email" autocomplete="email" required></div><div class="field"><label>Davet kodu</label><input name="inviteCode" autocomplete="off" required></div><div class="field"><label>Parola</label><input type="password" name="password" autocomplete="new-password" minlength="8" required></div><div class="form-actions"><button type="submit" class="btn primary">Personel hesabı oluştur</button></div></form></details>`);
+    root.querySelector('#cloud-login-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = root.querySelector('button[type="submit"]');
+      const form = new FormData(event.currentTarget);
+      button.disabled = true;
+      button.textContent = 'Bağlanıyor…';
+      const { error } = await state.client.auth.signInWithPassword({ email: String(form.get('email')).trim(), password: String(form.get('password')) });
+      if (error) {
+        button.disabled = false;
+        button.textContent = 'Giriş yap';
+        const feedback = document.createElement('p');
+        feedback.className = 'form-note';
+        feedback.setAttribute('role', 'alert');
+        feedback.textContent = error.message.includes('Invalid login credentials') ? 'E-posta veya parola doğru değil. Bu Supabase projesinde tanımlı hesabı kullanın.' : `Giriş yapılamadı: ${error.message}`;
+        root.querySelector('form').append(feedback);
+      } else closeModal();
+    });
+    root.querySelector('#cloud-register-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget);
+      const code = String(form.get('inviteCode')).trim();
+      const button = root.querySelector('#cloud-register-form button[type="submit"]');
+      button.disabled = true; button.textContent = 'Hesap oluşturuluyor…';
+      localStorage.setItem(pendingInviteKey, code);
+      const { data, error } = await state.client.auth.signUp({
+        email: String(form.get('email')).trim(),
+        password: String(form.get('password')),
+        options: { data: { full_name: String(form.get('displayName')).trim() } }
+      });
+      if (error) {
+        button.disabled = false; button.textContent = 'Personel hesabı oluştur';
+        const feedback = document.createElement('p'); feedback.className = 'form-note'; feedback.setAttribute('role', 'alert'); feedback.textContent = `Hesap oluşturulamadı: ${error.message}`;
+        root.querySelector('#cloud-register-form').append(feedback); return;
+      }
+      if (data.session) {
+        try { await acceptPendingInvite(data.session); }
+        catch (acceptError) {
+          const feedback = document.createElement('p'); feedback.className = 'form-note'; feedback.setAttribute('role', 'alert'); feedback.textContent = `Davet etkinleştirilemedi: ${acceptError.message}`;
+          root.querySelector('#cloud-register-form').append(feedback);
+        }
+        await handleSession(data.session);
+      }
+      if (data.session && state.row) closeModal();
+      else {
+        button.disabled = false; button.textContent = 'Personel hesabı oluştur';
+        const feedback = document.createElement('p'); feedback.className = 'form-note'; feedback.setAttribute('role', 'status');
+        feedback.textContent = data.session ? 'Hesap açıldı. Davet etkinleştirme sonucu için bağlantı durumunu kontrol edin.' : 'Hesap açıldı. Supabase e-posta doğrulaması isteniyorsa gelen bağlantıya aynı tarayıcıda tıklayın; davet kodu bu tarayıcıda bekliyor.';
+        root.querySelector('#cloud-register-form').append(feedback);
+      }
+    });
+  }
+
+  function openInviteActivation() {
+    if (!state.session?.user) return openLogin('Önce personel hesabıyla giriş yapın.');
+    const root = modal('Personel davetini etkinleştir', `<p class="form-note">Yöneticinizin verdiği kodu ve davetin gönderildiği e-posta hesabını kullanın. Kod tek kullanımlıdır.</p><form id="cloud-activate-invite-form"><div class="field"><label>Davet kodu</label><input name="inviteCode" value="${esc(localStorage.getItem(pendingInviteKey) || '')}" required autocomplete="off"></div><div class="form-actions"><button type="button" class="btn outline" data-cloud-close>Kapat</button><button type="submit" class="btn primary">Davetimi etkinleştir</button></div></form>`);
+    root.querySelector('#cloud-activate-invite-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const code = String(new FormData(event.currentTarget).get('inviteCode')).trim();
+      localStorage.setItem(pendingInviteKey, code);
+      const button = root.querySelector('button[type="submit"]'); button.disabled = true; button.textContent = 'Etkinleştiriliyor…';
+      try {
+        await acceptPendingInvite(state.session);
+        state.seenSession = ''; state.loadingFor = ''; state.revision = null; state.row = null; state.active = false;
+        closeModal(); await refreshWorkspace(false);
+      } catch (error) {
+        button.disabled = false; button.textContent = 'Davetimi etkinleştir';
+        const feedback = document.createElement('p'); feedback.className = 'form-note'; feedback.setAttribute('role', 'alert'); feedback.textContent = `Davet etkinleştirilemedi: ${error.message}`; root.querySelector('form').append(feedback);
+      }
+    });
+  }
+
+  function backupLocal() {
+    const key = `rehberOtoAkuTakip.cloudBackup.${new Date().toISOString().replace(/[:.]/g, '-')}`;
+    const value = JSON.stringify(app.snapshot());
+    localStorage.setItem(key, value);
+    if (localStorage.getItem(key) !== value) throw new Error('Yerel yedek doğrulanamadı. Bulut kayıtları açılmadı.');
+  }
+
+  function clearLocalCloudBackups() {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(cloudBackupPrefix)) localStorage.removeItem(key);
+    }
+  }
+
+  function samePermissions(left, right) {
+    const normalize = value => JSON.stringify(Object.fromEntries(Object.entries(value || {}).sort(([a],[b]) => a.localeCompare(b))));
+    return normalize(left) === normalize(right);
+  }
+
+  function applyRoleChange(row) {
+    const previousRole = state.row?.member_role;
+    const permissionsChanged = !samePermissions(state.row?.member_permissions, row.member_permissions);
+    if (!previousRole || (previousRole === row.member_role && !permissionsChanged)) return false;
+    state.active = false;
+    state.blocked = true;
+    if (row.member_role === 'service') clearLocalCloudBackups();
+    app.setCloudUser({ email: state.session?.user?.email, role: row.member_role, permissions: row.member_permissions });
+    try {
+      app.replaceState(row.state);
+      rememberSyncedSnapshot(app.snapshot());
+    } catch (error) {
+      app.clearState();
+      throw error;
+    }
+    state.row = row;
+    state.revision = row.revision;
+    state.blocked = false;
+    state.active = true;
+    status('connected', { organization: row.organization_name || 'Rehber Oto Teknoloji', message: 'Personel yetkileriniz güncellendi; ekran yeni izinlere göre yenilendi.' });
+    return true;
+  }
+
+  function clearRevokedWorkspace() {
+    state.active = false;
+    state.blocked = true;
+    state.revision = null;
+    state.row = null;
+    state.syncedHash = null;
+    localStorage.removeItem(syncedSnapshotKey);
+    clearInterval(state.poll);
+    clearLocalCloudBackups();
+    app.setCloudUser({ email: state.session?.user?.email, role: 'viewer' });
+    app.clearState();
+    status('unavailable', { message: 'Bu hesap artık kuruluşta yetkili değil. Bu oturumdaki bulut kayıtları temizlendi; yöneticiyle görüşün.' });
+  }
+
+  async function readWorkspace() {
+    const { data, error } = await state.client.rpc('get_rehber_workspace_state');
+    if (error) throw error;
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) throw new Error('Supabase kuruluş üyeliği veya çalışma alanı bulunamadı.');
+    return { ...row, revision: Number(row.revision || 0), state: row.state && typeof row.state === 'object' ? row.state : {} };
+  }
+
+  function makeSnapshot() {
+    return new Promise(resolve => {
+      state.queue = state.queue.catch(() => {}).then(async () => {
+        if (!state.active || state.blocked || !state.session || state.revision === null) return resolve(false);
+        status('syncing');
+        try {
+          const snapshot = app.snapshot();
+          const expected = state.revision;
+          if (state.row?.revision === expected && stableValue(state.row.state) === stableValue(snapshot)) {
+            state.blocked = false;
+            rememberSyncedSnapshot(snapshot);
+            status('connected', { organization: state.row.organization_name || 'Rehber Oto Teknoloji' });
+            return resolve(true);
+          }
+          const { data, error } = await state.client.rpc('save_rehber_workspace_state', { p_expected_revision: expected, p_state: snapshot });
+          if (error) throw error;
+          state.revision = Number(data);
+          state.row = { ...(state.row || {}), state: snapshot, revision: state.revision };
+          rememberSyncedSnapshot(snapshot);
+          state.blocked = false;
+          status('connected', { organization: state.row.organization_name || 'Rehber Oto Teknoloji' });
+          resolve(true);
+        } catch (error) {
+          state.blocked = true;
+          const message = String(error?.message || 'Bilinmeyen bağlantı hatası.');
+          status('conflict', { message: message.includes('workspace_conflict') ? 'Başka bir kullanıcı veriyi güncelledi. Değişiklikler bu tarayıcıda korundu; önce bulut sürümünü inceleyip yenileyin.' : `Buluta kaydedilemedi: ${message}` });
+          resolve(false);
+        }
+      });
+      state.queue.catch(error => {
+        state.blocked = true;
+        status('conflict', { message: `Buluta kaydedilemedi: ${error?.message || 'Bekleyen kayıt kuyruğu tamamlanamadı.'}` });
+        resolve(false);
+      });
+    });
+  }
+
+  async function uploadLocal() {
+    if (!state.row || state.row.revision !== 0) return;
+    const summary = localSummary();
+    if (!window.confirm(`Bu tarayıcıdaki Rehber Oto kayıtları ${state.row.organization_name || 'Rehber Oto Teknoloji'} kuruluşunun Supabase bulutuna gönderilecek. Müşteri iletişim/cari bilgileri, stok seri numaraları, alış ve satışlar, ödemeler, faturalar ve diğer iş kayıtları bu bulut projesinde saklanacak. Yerel kopya korunur. Aktarılsın mı?`)) return;
+    state.active = true;
+    state.revision = 0;
+    const saved = await makeSnapshot();
+    if (!saved) { state.active = false; return; }
+    localStorage.setItem(cloudManagedKey, 'true');
+    closeModal();
+    status('connected', { organization: state.row.organization_name || 'Rehber Oto Teknoloji' });
+  }
+
+  function showInitialTransfer(row) {
+    state.row = row;
+    const summary = localSummary();
+    const root = modal('Yerel kayıtları buluta aktar', `<p class="form-note"><strong>${esc(row.organization_name || 'Rehber Oto Teknoloji')}</strong> kuruluşuna ilk aktarım yapılacak. Bulut çalışma alanı henüz boş.</p><p class="form-note">${esc(counts(summary))}<br>${summary.total} kayıt aktarılabilir. Bu tarayıcıdaki yerel kopya korunacak.</p><p class="form-note">Hedef: <code>rtukdikzxthmaegkrneh.supabase.co</code>. Müşteri, finans, stok, fatura ve hizmet kayıtları bu Supabase projesine gidecek.</p><div class="form-actions"><button type="button" class="btn outline" data-cloud-close>Şimdilik yerelde kal</button><button type="button" class="btn primary" id="cloud-first-upload">Yerel kayıtları buluta aktar</button></div>`);
+    root.querySelector('#cloud-first-upload').addEventListener('click', uploadLocal);
+  }
+
+  function activateRemote(row) {
+    state.row = row;
+    state.revision = row.revision;
+    state.active = true;
+    state.blocked = false;
+    localStorage.setItem(cloudManagedKey, 'true');
+    rememberSyncedSnapshot(app.snapshot());
+    status('connected', { organization: row.organization_name || 'Rehber Oto Teknoloji' });
+  }
+
+  function applyLatestRemote(row) {
+    backupLocal();
+    const normalized = app.normalizeState(row.state);
+    app.replaceState(normalized);
+    activateRemote({ ...row, state: normalized });
+    status('connected', { organization: row.organization_name || 'Rehber Oto Teknoloji', message: `Bulutun en son sürümü (${row.revision}) yüklendi.` });
+  }
+
+  async function signOutSafely() {
+    if (!state.client?.auth || !state.session?.user) return;
+    clearTimeout(state.timer);
+    if (state.active && !state.blocked) {
+      const saved = await makeSnapshot();
+      if (!saved) {
+        modal('Bulut kaydı tamamlanmadı', '<p class="form-note">Bekleyen değişiklikler buluta kaydedilemedi. Veri kaybını önlemek için oturum açık bırakıldı. Bağlantıyı düzeltip bulut durumunu yenileyin, ardından tekrar deneyin.</p><div class="form-actions"><button type="button" class="btn outline" data-cloud-close>Kapat</button></div>');
+        return;
+      }
+    } else if (state.blocked || state.revision !== null && state.row?.revision !== state.revision) {
+      modal('Bulut eşleşmesi bekliyor', '<p class="form-note">Bu tarayıcıda buluta henüz eşleşmemiş kayıtlar olabilir. Önce “Buluttan yenile” ile yedek alıp eşleşmeyi tamamlayın. Oturum açık bırakıldı.</p><div class="form-actions"><button type="button" class="btn outline" data-cloud-close>Kapat</button></div>');
+      return;
+    }
+    const { error } = await state.client.auth.signOut();
+    if (error) status('unavailable', { message: `Bulut oturumu kapatılamadı: ${error.message}` });
+  }
+
+  function openRemoteChoice(row) {
+    row = { ...row, state: app.normalizeState(row.state) };
+    state.row = row;
+    const local = app.snapshot(), localCounts = stateCounts(local), cloudCounts = stateCounts(row.state), plan = mergeWorkspaceStates(local, row.state), mergedCounts = stateCounts(plan.state);
+    const modelOnlyConflict = plan.conflicts.length > 0 && plan.conflicts.every(item => item.startsWith('models · ') && item.endsWith('aynı kimlikte farklı içerik'));
+    const conflictHtml = modelOnlyConflict
+      ? `<div class="form-note"><strong>${plan.conflicts.length} model kartında yerel ve bulut verisi farklı.</strong><ul>${plan.conflicts.slice(0,8).map(item=>`<li>${esc(item)}</li>`).join('')}</ul>${plan.conflicts.length>8?`<span>${plan.conflicts.length-8} model kartı daha var.</span>`:''} Bu işlemde yerel model kartları korunur; stok, seri, fatura, cari ve diğer kayıtlar normal şekilde birleştirilir.</div>`
+      : plan.conflicts.length ? `<div class="form-note" role="alert"><strong>${plan.conflicts.length} çakışma bulundu; hiçbir kayıt gönderilmeyecek.</strong><ul>${plan.conflicts.slice(0,8).map(item=>`<li>${esc(item)}</li>`).join('')}</ul>${plan.conflicts.length>8?`<span>${plan.conflicts.length-8} çakışma daha var.</span>`:''} Çakışan kayıtları inceleyip düzeltin, sonra eşleştirmeyi yeniden başlatın.</div>`
+        : `<p class="form-note">Yerel: ${localCounts.total} kayıt · Bulut: ${cloudCounts.total} kayıt · Birleştirme sonrası: ${mergedCounts.total} kayıt. Aynı kimlikte aynı olan kayıt tek kalır; her iki taraftaki farklı kayıtlar korunur.</p>`;
+    const mergeLabel = modelOnlyConflict ? 'Yerel model kartlarını koru ve eşleştir' : 'Yerel ve bulutu eşleştir';
+    const root = modal('Yerel ve bulut kayıtlarını eşleştir', `<p class="form-note"><strong>${esc(row.organization_name || 'Rehber Oto Teknoloji')}</strong> kuruluşunda ${row.revision}. bulut sürümü var.</p>${conflictHtml}<p class="form-note">Eşleştirme, yerel ve bulut kayıtlarını bir araya getirip sonucu Supabase’e kaydeder ve bu tarayıcıda açar. Müşteri/cari, seri numarası, satış, ödeme, fatura ve diğer iş kayıtları gönderilebilir. Önce iki tarafın kopyası bu tarayıcıda yedeklenir.</p><div class="form-actions"><button type="button" class="btn outline" data-cloud-close>Şimdilik bekle</button><button type="button" class="btn primary" id="cloud-merge-local" data-prefer-local-models="${modelOnlyConflict}" ${plan.conflicts.length&&!modelOnlyConflict?'disabled':''}>${mergeLabel}</button></div>`);
+    root.querySelector('#cloud-merge-local').addEventListener('click', async event => {
+      const button = event.currentTarget;
+      if (button.disabled) return;
+      button.disabled = true;
+      try {
+        const latestRead = await readWorkspace();
+        const latest = { ...latestRead, state: app.normalizeState(latestRead.state) };
+        if (latest.revision !== row.revision) throw new Error('Eşleştirme sırasında bulut sürümü değişti. Hiçbir kayıt yazılmadı; pencereyi kapatıp bulutu yeniden kontrol edin.');
+        const preferLocalModels = button.dataset.preferLocalModels === 'true';
+        const currentLocal = app.snapshot(), currentPlan = mergeWorkspaceStates(currentLocal, latest.state, { preferLocalModels });
+        if (currentPlan.conflicts.length) throw new Error(`${currentPlan.conflicts.length} kayıt çakışması bulundu. Hiçbir kayıt yazılmadı; çakışmaların çözülmesi gerekiyor.`);
+        const finalCounts = stateCounts(currentPlan.state);
+        const modelChoice = preferLocalModels ? ' Çakışan model kartlarında bu tarayıcıdaki sürüm kullanılacak; diğer kayıtlar buluttaki sürümle birleştirilecek.' : '';
+        if (!window.confirm(`${latest.organization_name || 'Rehber Oto Teknoloji'} Supabase bulutuna yerel ve bulut kayıtlarının eşleşmiş kopyası gönderilecek. Müşteri/cari, seri numarası, alış/satış, ödeme, fatura, araç, hurda ve hizmet kayıtları dahil olabilir. ${finalCounts.total} kayıt eşleşmiş halde saklanacak.${modelChoice} Devam edilsin mi?`)) return;
+        backupLocal();
+        const remoteKey = `${cloudBackupPrefix}remote-before-merge.${new Date().toISOString().replace(/[:.]/g, '-')}`;
+        const remoteBackup = JSON.stringify(latest.state);
+        localStorage.setItem(remoteKey, remoteBackup);
+        if (localStorage.getItem(remoteKey) !== remoteBackup) throw new Error('Bulut yedeği doğrulanamadı. Eşleştirme yapılmadı.');
+        app.replaceState(currentPlan.state);
+        const normalizedState = app.snapshot();
+        const { data, error } = await state.client.rpc('save_rehber_workspace_state', { p_expected_revision: latest.revision, p_state: normalizedState });
+        if (error) throw error;
+        const mergedRow = { ...latest, state: normalizedState, revision: Number(data) };
+        activateRemote(mergedRow);
+        closeModal();
+        status('connected', { organization: mergedRow.organization_name || 'Rehber Oto Teknoloji', message: `${finalCounts.total} yerel ve bulut kaydı eşleştirildi.` });
+      } catch (error) {
+        const p = document.createElement('p'); p.className = 'form-note'; p.setAttribute('role', 'alert'); p.textContent = error.message || 'Eşleştirme tamamlanamadı.'; root.querySelector('.form').append(p);
+        button.disabled = false;
+      }
+    });
+  }
+
+  function openRefreshChoice(row) {
+    const root = modal('Bulutta yeni kayıtlar var', `<p class="form-note">Bulutun en son sürümü ${row.revision}. Yerel veriler yedeklendikten sonra bu sürüm tek seferde açılacak.</p><p class="form-note">Bu tarayıcıda buluta aktarılmamış değişiklikler varsa yedekten geri alınabilir. Güncellemeler arasında tek tek ilerlenmez.</p><div class="form-actions"><button type="button" class="btn outline" data-cloud-close>Şimdilik bekle</button><button type="button" class="btn primary" id="cloud-confirm-refresh">Yedek al ve son sürümü yükle</button></div>`);
+    root.querySelector('#cloud-confirm-refresh').addEventListener('click', () => {
+      try { backupLocal(); app.replaceState(row.state); activateRemote(row); closeModal(); }
+      catch (error) { const p = document.createElement('p'); p.className = 'form-note'; p.textContent = error.message; root.querySelector('.form').append(p); }
+    });
+  }
+
+  async function refreshWorkspace(manual = false) {
+    try {
+      const row = await readWorkspace();
+      if (applyRoleChange(row)) return;
+      state.row = row;
+      app.setCloudUser({ email: state.session?.user?.email, role: row.member_role, permissions: row.member_permissions });
+      if (state.revision === null) {
+        if (row.revision > 0) {
+          const sameAsLatest = stableValue(app.snapshot()) === stableValue(app.normalizeState(row.state));
+          if (sameAsLatest) activateRemote({ ...row, state: app.normalizeState(row.state) });
+          else if (localSummary().total === 0 || localMatchesSyncedSnapshot()) applyLatestRemote(row);
+          else openRemoteChoice(row);
+        } else if (localSummary().total > 0) showInitialTransfer(row);
+        else activateRemote(row);
+        state.seenSession = state.session?.user?.id || '';
+        return;
+      }
+      if (row.revision !== state.revision && (!state.blocked || manual)) {
+        state.active = false;
+        if (localMatchesSyncedSnapshot() && !document.querySelector('.modal-backdrop')) applyLatestRemote(row);
+        else {
+          status('remote-changed', { organization: row.organization_name || 'Rehber Oto Teknoloji', message: `Bulutta ${row.revision}. sürüm var. Yerel bekleyen değişiklikler korunuyor.` });
+          if (manual) openRefreshChoice(row);
+        }
+      } else if (manual && row.revision === state.revision && !state.blocked) {
+        state.blocked = false;
+        state.active = true;
+        status('connected', { organization: row.organization_name || 'Rehber Oto Teknoloji', message: 'Bulut sürümü güncel.' });
+      }
+    } catch (error) {
+      state.active = false;
+      if (error?.code === '42501') {
+        clearRevokedWorkspace();
+      } else {
+        status('unavailable', { message: `Bulut çalışma alanı okunamadı: ${error.message}` });
+      }
+    }
+  }
+
+  async function handleSession(session) {
+    const cloudDataMustStayLocked = localStorage.getItem(cloudManagedKey) === 'true';
+    state.session = session;
+    if (!session?.user) {
+      state.active = false;
+      state.revision = null;
+      state.blocked = false;
+      state.row = null;
+      state.seenSession = '';
+      state.loadingFor = '';
+      state.syncedHash = null;
+      localStorage.removeItem(syncedSnapshotKey);
+      clearInterval(state.poll);
+      if (cloudDataMustStayLocked) {
+        clearLocalCloudBackups();
+        app.setCloudUser({ role: 'viewer', email: 'Bulut oturumu kapalı' });
+        app.clearState();
+        status('signed-out', { message: 'Bulut oturumu kapatıldı. Kayıtlara yeniden erişmek için yetkili hesabınızla giriş yapın.' });
+      } else {
+        app.setCloudUser({ role: 'admin', email: 'Yerel yönetici' });
+        status(state.client ? 'signed-out' : 'unavailable');
+      }
+      return;
+    }
+    const userId = session.user.id;
+    if (state.seenSession === userId || state.loadingFor === userId) return;
+    state.loadingFor = userId;
+    state.active = false;
+    state.revision = null;
+    state.blocked = false;
+    app.setCloudUser({ email: session.user.email, role: 'viewer' });
+    status('checking');
+    try { await acceptPendingInvite(session); }
+    catch (error) {
+      state.seenSession = userId;
+      state.loadingFor = '';
+      status('unavailable', { message: `Personel daveti etkinleştirilemedi: ${error.message}` });
+      return;
+    }
+    await refreshWorkspace(false);
+    state.seenSession = userId;
+    state.loadingFor = '';
+    clearInterval(state.poll);
+    if (state.blocked && !state.row) return;
+    state.poll = setInterval(async () => {
+      if (!state.session) return;
+      try {
+        const row = await readWorkspace();
+        if (applyRoleChange(row)) return;
+        if (row.revision !== state.revision && !state.blocked) {
+          state.active = false;
+          state.row = row;
+          if (localMatchesSyncedSnapshot() && !document.querySelector('.modal-backdrop')) applyLatestRemote(row);
+          else status('remote-changed', { organization: row.organization_name || 'Rehber Oto Teknoloji', message: `Bulutta ${row.revision}. sürüm var. Yerel bekleyen değişiklikler korunuyor.` });
+        } else state.row = row;
+      } catch (error) {
+        if (error?.code === '42501') clearRevokedWorkspace();
+      }
+    }, 20000);
+  }
+
+  async function initialize() {
+    if (state.client || !window.rehberSupabase) return;
+    state.client = window.rehberSupabase;
+    state.client.auth.onAuthStateChange((_event, session) => { setTimeout(() => handleSession(session), 0); });
+    const { data, error } = await state.client.auth.getSession();
+    if (error) status('unavailable', { message: `Auth oturumu okunamadı: ${error.message}` });
+    else await handleSession(data.session);
+  }
+
+  async function staffRpc(name, params = {}) {
+    if (!state.client || !state.session?.user) throw new Error('Önce bulut hesabıyla giriş yapın.');
+    const { data, error } = await state.client.rpc(name, params);
+    if (error) throw error;
+    return data;
+  }
+  window.rehberCloudApi = {
+    ready: () => Boolean(state.session?.user && state.row?.member_role === 'admin'),
+    listEmployees: async () => staffRpc('list_rehber_employees'),
+    createInvite: async (displayName, email, role) => {
+      const rows = await staffRpc('create_rehber_employee_invite', { p_display_name: displayName, p_email: email, p_role: role });
+      return Array.isArray(rows) ? rows[0] : rows;
+    },
+    updateRole: (userId, role) => staffRpc('update_rehber_employee_role', { p_user_id: userId, p_role: role }),
+    updatePermissions: (userId, permissions) => staffRpc('update_rehber_employee_permissions', { p_user_id: userId, p_permissions: permissions }),
+    updateInvitePermissions: (inviteId, permissions) => staffRpc('update_rehber_invite_permissions', { p_invite_id: inviteId, p_permissions: permissions }),
+    revokeInvite: inviteId => staffRpc('revoke_rehber_employee_invite', { p_invite_id: inviteId }),
+    removeEmployee: userId => staffRpc('remove_rehber_employee', { p_user_id: userId })
+  };
+
+  document.addEventListener('click', event => {
+    const button = event.target.closest('[data-action="cloud-account"], [data-action="cloud-signout"], [data-action="cloud-refresh"], [data-action="cloud-activate-invite"]');
+    if (!button) return;
+    if (button.dataset.action === 'cloud-account') {
+      if (!state.client) {
+        status('checking', { message: 'Supabase bağlantısı yeniden deneniyor…' });
+        Promise.resolve(window.rehberSupabaseRetry?.()).then(() => {
+          if (state.client) {
+            if (state.session) refreshWorkspace(true);
+            else openLogin();
+          } else openLogin(window.rehberSupabaseConnection?.message || 'Supabase bağlantısı kurulamadı.');
+        });
+        return;
+      }
+      if (state.session) return refreshWorkspace(true);
+      openLogin();
+    } else if (button.dataset.action === 'cloud-refresh') refreshWorkspace(true);
+    else if (button.dataset.action === 'cloud-activate-invite') openInviteActivation();
+    else if (button.dataset.action === 'cloud-signout') signOutSafely();
+  });
+
+  window.addEventListener('rehber-local-state-saved', () => {
+    if (!state.active || state.blocked || !state.session) return;
+    clearTimeout(state.timer);
+    state.timer = setTimeout(() => { makeSnapshot(); }, 450);
+  });
+  window.addEventListener('rehber-supabase-ready', initialize);
+  window.addEventListener('rehber-supabase-error', () => status('unavailable', { message: window.rehberSupabaseConnection?.message || 'Supabase bağlantısı başlatılamadı.' }));
+  if (window.rehberSupabase) initialize();
+  else if (window.rehberSupabaseConnection?.state === 'not-configured') status('unavailable', { message: 'SUPABASE_URL veya SUPABASE_PUBLISHABLE_KEY ayarı eksik.' });
+})();

@@ -1,0 +1,28 @@
+{
+  "name": "rehber-oto-aku-takip",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Rehber Oto Teknoloji — akü stok, satış, cari ve garanti takibi",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build:barcode-camera": "esbuild src/barcode-camera.js --bundle --format=iife --outfile=src/barcode-camera.bundle.js",
+    "build:supabase-client": "esbuild src/supabase-client.js --bundle --format=iife --outfile=src/supabase-client.bundle.js",
+    "test": "node --test tests/*.test.cjs"
+  },
+  "engines": {
+    "node": ">=20.16.0"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "0.1.100",
+    "@supabase/supabase-js": "^2.121.0",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/tur": "1.0.0",
+    "@zxing/browser": "^0.2.1",
+    "pdfjs-dist": "5.4.624",
+    "tesseract.js": "7.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

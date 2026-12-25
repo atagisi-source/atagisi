@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+node_modules/
+outputs/
+work/
+.DS_Store
+supabase.zip
+supabase/schema.sql.zip

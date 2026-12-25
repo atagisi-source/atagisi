@@ -1,0 +1,335 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+
+function app() {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
+  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; globalThis.testApi = { db, getDb: () => db, save, resetEmpty, restoreReset, normalize, modelFields, modelDuplicate, balance, supplierBalance, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, undoPurchaseInvoice, recordSale, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeExpenseTotals, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, suggestedSaleBase, roundSalePrice, defaultPriceRounding, validRounding, configuredMargin, unitSuggestedPrice, modelPriceSummary, netProfitReport, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setQuery: value => { query = value; } };');
+  assert.notEqual(instrumented, source);
+  const values = new Map();
+  const context = { document: { addEventListener: () => {} }, window: { isSecureContext: true, dispatchEvent: () => {}, print: () => {} }, CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options?.detail; } }, InvoiceCore: require('../src/invoice-core.js'), localStorage: { getItem: key => values.get(key) ?? null, setItem: (key,value) => values.set(key,String(value)) }, confirm: () => true, prompt: () => 'Yanlış teslim', structuredClone, Intl, Date, Math, Number, String, Array, Object, JSON };
+  vm.createContext(context);
+  vm.runInContext(instrumented, context);
+  return context.testApi;
+}
+
+test('garanti ay sonunu ve artık yılı taşırmadan hesaplar', () => {
+  const { addMonths } = app();
+  assert.equal(addMonths('2024-01-31', 1), '2024-02-29');
+  assert.equal(addMonths('2024-02-29', 12), '2025-02-28');
+  assert.equal(addMonths('2025-12-31', 2), '2026-02-28');
+});
+
+test('iskonto ve KDV kuruş bazında yuvarlanır', () => {
+  const t = app().calculateTotals(1000, 10, 20);
+  assert.equal(t.discountAmount, 100);
+  assert.equal(t.vatAmount, 180);
+  assert.equal(t.totalAmount, 1080);
+  assert.equal(app().calculateTotals(19.99, 10, 20).totalAmount, 21.59);
+});
+
+test('hedef marj satış sonrası tutara uygulanır ve indirim hesaba katılır', () => {
+  const a=app();const cost=a.netPurchaseCost(5335.2,20);assert.equal(cost,4446);
+  const base=a.suggestedSaleBase(cost,20,0);assert.equal(base,5557.5);assert.equal(a.calculateTotals(base,0,20).totalAmount,6669);
+  const discounted=a.suggestedSaleBase(cost,20,10);const total=a.calculateTotals(discounted,10,20);assert.ok(Math.abs((total.netAmount-cost)/total.netAmount-0.2)<0.00001);
+  assert.equal(a.suggestedSaleBase(0,20,0),null);assert.equal(a.suggestedSaleBase(100,100,0),null);assert.equal(a.suggestedSaleBase(100,20,100),null);assert.equal(a.netPurchaseCost(100,''),null);
+});
+
+test('model hedefi her seri için kendi maliyetiyle öneri üretir',()=>{
+  const a=app();a.db.models=[{id:'m',code:'E11',profitMargin:20,salesVatRate:20}];
+  const x={id:'x',modelId:'m',status:'stock',costPrice:5335.20,purchaseVatRate:20},y={id:'y',modelId:'m',status:'stock',costPrice:6000,purchaseVatRate:20},free={id:'z',modelId:'m',status:'stock',costPrice:0,purchaseVatRate:20};a.db.items=[x,y,free];
+  assert.equal(a.unitSuggestedPrice(x).total,6669);assert.equal(a.unitSuggestedPrice(y).total,7500);assert.equal(a.unitSuggestedPrice(free).error,'Referans maliyet gerekli');assert.match(a.modelPriceSummary(a.db.models[0]),/1 seri hesaplanamadı/);
+  a.db.models[0].pricingReferenceNet=4000;assert.equal(a.unitSuggestedPrice(free).total,6000);assert.equal(a.unitSuggestedPrice(x).total,6000);
+  y.status='sold';assert.equal(a.unitSuggestedPrice(y).error,'Stokta değil');
+});
+
+test('KDV dahil maliyet üzerinden hedef fiyat, alış KDV oranı bilinmese de hesaplanır',()=>{
+  const a=app();a.db.models=[{id:'m',code:'A8',salesVatRate:20}];const i={modelId:'m',status:'stock',costPrice:100,purchaseVatRate:''};a.db.items=[i];assert.equal(a.unitSuggestedPrice(i).error,'Kâr hedefi girilmedi');a.db.models[0].profitMargin=20;assert.equal(a.unitSuggestedPrice(i).total,125);i.purchaseVatRate=10;assert.equal(a.unitSuggestedPrice(i).total,125);
+  assert.equal(a.normalize({models:[],items:[{id:'i',costPrice:100}],customers:[]}).items[0].purchaseVatRate,'');
+});
+
+test('bedelsiz serinin fiyat referansı gerçek maliyeti ve ücretli serileri değiştirmez',()=>{
+  const a=app();a.db.models=[{id:'m',profitMargin:20,salesVatRate:20,freePricingReferenceGross:7431.61}];
+  const free={modelId:'m',status:'stock',costPrice:0},paid={modelId:'m',status:'stock',costPrice:7431.61},other={modelId:'m',status:'stock',costPrice:8000},missing={modelId:'m',status:'stock',costPrice:''};
+  assert.equal(a.unitSuggestedPrice(free).total,a.unitSuggestedPrice(paid).total);assert.equal(a.unitSuggestedPrice(free).total,9289.51);assert.equal(free.costPrice,0);assert.equal(a.unitSuggestedPrice(other).total,10000);assert.equal(a.unitSuggestedPrice(missing).error,'Referans maliyet gerekli');
+});
+
+test('KDV hariç kâr yalnız verisi yeterli satışlardan hesaplanır ve bedelsiz ürün sıfır maliyetlidir',()=>{
+  const a=app();a.db.items=[{id:'i1',costPrice:0,purchaseVatRate:''},{id:'i2',costPrice:6000,purchaseVatRate:20},{id:'i3',costPrice:1200,purchaseVatRate:''},{id:'i4',costPrice:1200,purchaseVatRate:20}];
+  a.db.sales=[{id:'free',itemId:'i1',customerId:'c',price:9289.51,vatRate:20,costSnapshot:0},{id:'paid',itemId:'i2',customerId:'c',price:7500,vatRate:20,costSnapshot:6000,purchaseVatRateSnapshot:20},{id:'missing',itemId:'i3',customerId:'c',price:2400,vatRate:20,costSnapshot:1200},{id:'scrap',itemId:'i4',customerId:'c',price:2400,vatRate:20,costSnapshot:1200},{id:'returned',itemId:'i4',customerId:'c',price:2400,vatRate:20,costSnapshot:1200}];
+  a.db.scrapBatteries=[{saleId:'scrap',customerCredit:500}];a.db.returns=[{saleId:'returned',amount:2400}];a.db.services=[{customerId:'c',stage:'completed',roadFee:100}];
+  const r=a.netProfitReport();assert.equal(r.included.length,3);assert.equal(r.pending.length,2);assert.equal(r.serviceCount,1);assert.equal(r.revenue,13991.26);assert.equal(r.cost,5000);assert.equal(r.profit,8991.26);assert.equal(r.rows[0].cost,0);assert.equal(r.rows[0].profit,7741.26);
+  a.db.items[1].purchaseVatRate=10;assert.equal(a.netProfitReport().rows[1].cost,5000);
+  a.db.sales[1].purchaseVatRateSnapshot='';a.db.items[1].costPrice=7000;assert.match(a.netProfitReport().rows[1].status,/eksik veya maliyet değişmiş/);
+});
+
+test('eksik KDV oranı sıfır olarak varsayılmaz',()=>{
+  const a=app();const normalized=a.normalize({models:[],items:[{id:'i',costPrice:100}],sales:[{itemId:'i',price:120}],customers:[]});assert.equal(normalized.sales[0].vatRate,'');
+});
+
+test('eski akü indirimi, hurda satışı ve hizmet KDV hariç birlikte hesaplanır',()=>{
+  const a=app();a.db.items=[{id:'i',costPrice:3000,purchaseVatRate:20}];a.db.sales=[{id:'s',itemId:'i',customerId:'c',date:'2026-12-20',price:4500,vatRate:20,costSnapshot:3000}];
+  a.db.scrapBatteries=[{id:'h',saleId:'s',customerId:'c',customerCredit:500,creditTreatment:'discount'}];a.db.scrapMovements=[{id:'h1',scrapId:'h',type:'unit',date:'2026-12-21',amount:1200,vatRate:20}];
+  a.db.services=[{id:'j',customerId:'c',stage:'completed',roadFee:200,serviceFee:100,fuelCost:60,otherCost:100,revenueVatRate:20,fuelVatRate:20,otherVatRate:0}];
+  const r=a.netProfitReport();assert.equal(r.rows[0].revenue,3333.33);assert.equal(r.rows[0].cost,2500);assert.equal(r.scrapRows[0].profit,1000);assert.equal(r.serviceRows[0].profit,100);assert.equal(r.profit,1933.33);assert.equal(r.calculated.length,3);
+  a.db.scrapBatteries[0].creditTreatment='scrap_purchase';a.db.scrapBatteries[0].creditVatRate=0;const purchase=a.netProfitReport();assert.equal(purchase.rows[0].profit,1250);assert.equal(purchase.scrapRows[0].cost,500);assert.equal(purchase.scrapRows[0].profit,500);assert.equal(purchase.profit,1850);
+  a.db.scrapBatteries[0].creditVatRate='';assert.equal(a.netProfitReport().scrapRows[0].excluded,true);a.db.services[0].fuelVatRate='';assert.equal(a.netProfitReport().serviceRows[0].excluded,true);
+  a.db.scrapMovements[0].type='supplier';a.db.scrapMovements[0].profitTreatment='';assert.match(a.netProfitReport().scrapRows[0].status,/mahsubu/);a.db.scrapMovements[0].profitTreatment='sale';a.db.scrapBatteries[0].creditVatRate=0;assert.equal(a.netProfitReport().scrapRows[0].profit,500);
+});
+
+test('iade alacağı ve fiili iade ödemesi cariyi birlikte dengeler', () => {
+  const a = app();
+  a.db.sales = [{ id: 's', itemId: 'i', customerId: 'c', price: 1000, costSnapshot: 600 }];
+  a.db.items = [{ id: 'i', costPrice: 900 }];
+  a.db.services = [];
+  a.db.payments = [{ customerId: 'c', type: 'collection', amount: 1000 }];
+  a.db.returns = [];
+  assert.equal(a.balance('c'), 0);
+  assert.equal(a.customerFigures('c').cost, 600);
+  a.db.returns.push({ saleId: 's', customerId: 'c', amount: 1000 });
+  assert.equal(a.balance('c'), -1000);
+  assert.equal(a.customerFigures('c').revenue, 0);
+  assert.equal(a.customerFigures('c').cost, 0);
+  a.db.payments.push({ customerId: 'c', type: 'refund', amount: 1000 });
+  assert.equal(a.balance('c'), 0);
+});
+
+test('yeni hizmet tamamlanmadan cariye yazılmaz; eski kayıt korunur', () => {
+  const a = app(); a.db.sales = []; a.db.payments = []; a.db.returns = [];
+  a.db.services = [{ customerId: 'c', stage: 'received', billingMode: 'on_completion', roadFee: 100, serviceFee: 200 }, { customerId: 'c', stage: 'received', roadFee: 50, serviceFee: 0 }];
+  assert.equal(a.balance('c'), 50);
+  a.db.services[0].stage = 'completed'; assert.equal(a.balance('c'), 350);
+  a.db.services[0].stage = 'cancelled'; assert.equal(a.balance('c'), 50);
+  a.db.services[1].stage = 'cancelled'; assert.equal(a.balance('c'), 0);
+});
+
+test('iade edilen satış garanti sorgusunda aktif sayılmaz', () => {
+  const a = app(); const sale = { id: 's', warrantyStart: '2000-01-01', warrantyEnd: '2099-12-31' };
+  a.db.returns = []; assert.equal(a.warrantyIsActive(sale), true);
+  a.db.returns.push({ saleId: 's', amount: 1000 }); assert.equal(a.warrantyIsActive(sale), false);
+});
+
+test('boş başlangıç önceki veriyi saklar ve geri yükler', () => {
+  const a = app(); a.db.customers.push({ id: 'existing', name: 'Mevcut kayıt' });
+  a.resetEmpty(); assert.equal(a.getDb().customers.length, 0); assert.equal(a.getDb().models.length, 0);
+  a.restoreReset(); assert.equal(a.getDb().customers[0].id, 'existing');
+});
+
+test('eski kartların açıkça yazılı teknik bilgileri korunur; belirsiz olanlar tahmin edilmez', () => {
+  const a=app();const source={ models:[{id:'a',brand:'VARTA',code:'D24',name:'D24 Varta 12V60Ah Gri SLI',capacity:'60Ah',warrantyMonths:24,reorderLevel:1},{id:'b',brand:'VARTA',code:'A7',name:'A7 Varta 12V70Ah',capacity:'70Ah',warrantyMonths:24,reorderLevel:1}], items:[{id:'unit',modelId:'a',serial:'TEST-1'}], sales:[] };
+  const normalized=a.normalize(source);
+  assert.equal(normalized.models.length,2);assert.equal(normalized.models[0].id,'a');assert.equal(normalized.items[0].modelId,'a');
+  assert.equal(normalized.models[0].name,source.models[0].name);assert.equal(normalized.models[0].technology,'SLI');assert.equal(normalized.models[0].voltage,'12');
+  assert.equal(normalized.models[1].technology,'');assert.equal(normalized.models[1].capacity,'70Ah');assert.equal(normalized.models[1].warrantyMonths,24);
+  assert.equal(a.modelFields({name:'12V AGM',technology:'',voltage:''}).technology,'');
+});
+
+test('model kodu marka içinde tekildir ve düzenlenen kart kendisiyle çakışmaz', () => {
+  const {modelDuplicate}=app();const models=[{id:'one',brand:'VARTA',code:'D24'}];
+  assert.equal(modelDuplicate(models,'varta',' d24 '),true);
+  assert.equal(modelDuplicate(models,'Mutlu','D24'),false);
+  assert.equal(modelDuplicate(models,'VARTA','D24','one'),false);
+});
+
+test('stok araması model özelliklerini ve seri numarasını bulur', () => {
+  const a=app();a.db.models=[{id:'e',brand:'VARTA',code:'E11',name:'Blue Dynamic',capacity:'74Ah',technology:'SLI',warrantyMonths:24,reorderLevel:1},{id:'other',brand:'VARTA',code:'A7',name:'Silver',capacity:'70Ah',technology:'AGM',warrantyMonths:24,reorderLevel:1}];
+  a.db.items=[{id:'i',modelId:'e',serial:'ABC-123',purchaseDate:'2026-01-01',status:'stock'}];
+  assert.equal(a.matchesInventory('74Ah','74 Ah'),true);
+  for(const term of ['e11','74 Ah','abc-123']){a.setQuery(term);const html=a.inventoryView();assert.match(html,/E11/);assert.doesNotMatch(html,/<h4>A7<\/h4>/);assert.ok(html.indexOf('Model kartları')<html.indexOf('Seri numaralı aküler'));}
+  a.setQuery('agm');assert.match(a.inventoryView(),/<h4>A7<\/h4>/);
+});
+
+test('tedarikçiye fazla ödeme alacak olur, peşin alış yeniden borç yazılmaz', () => {
+  const a=app();a.db.items=[{supplierId:'k',purchasePayment:'paid',costPrice:118017.54},{supplierId:'k',purchasePayment:'credit',costPrice:100}];a.db.supplierPayments=[{supplierId:'k',amount:10163.76}];
+  assert.equal(a.supplierBalance('k'),-10063.76);
+  const old=a.normalize({models:[],items:[],customers:[]});assert.equal(old.pendingPurchases.length,0);
+});
+
+test('bekleyen ürün teslimi stoğa girer ve mevcut avansı bir kez mahsup eder', () => {
+  const a=app();a.db.models=[{id:'m',code:'A8'}];a.db.suppliers=[{id:'s',name:'Tedarikçi'}];a.db.items=[];a.db.supplierPayments=[{supplierId:'s',amount:10163.76}];a.db.pendingPurchases=[{id:'p',modelId:'m',supplierId:'s',quantity:1,amount:10163.77,status:'pending'}];
+  const item=a.recordPendingReceipt('p',{serial:'abc-1',amount:'10163.77',date:'2026-12-23',invoice:'F1'});
+  assert.equal(item.serial,'ABC-1');assert.equal(item.costPrice,10163.77);assert.equal(item.status,'stock');assert.equal(item.purchasePayment,'credit');
+  assert.equal(a.supplierBalance('s'),0.01);assert.equal(a.pendingRemaining(a.db.pendingPurchases[0]),0);assert.equal(a.db.pendingPurchases[0].status,'received');assert.equal(a.db.supplierPayments[0].amount,10163.76);
+  assert.throws(()=>a.recordPendingReceipt('p',{serial:'new',amount:'1',date:'2026-12-23'}));assert.equal(a.db.items.length,1);
+});
+
+test('kısmi teslim ve yinelenen seri numarası denetimi', () => {
+  const a=app();a.db.models=[{id:'m',code:'A8'}];a.db.suppliers=[{id:'s',name:'Tedarikçi'}];a.db.items=[];a.db.supplierPayments=[];a.db.pendingPurchases=[{id:'p',modelId:'m',supplierId:'s',quantity:2,amount:200,status:'pending'}];
+  a.recordPendingReceipt('p',{serial:'serial-1',amount:'100',date:'2026-12-23'});assert.equal(a.pendingRemaining(a.db.pendingPurchases[0]),1);assert.equal(a.db.pendingPurchases[0].status,'pending');
+  assert.throws(()=>a.recordPendingReceipt('p',{serial:' SERIAL-1 ',amount:'100',date:'2026-12-23'}));assert.equal(a.db.items.length,1);assert.equal(a.supplierBalance('s'),100);
+  assert.throws(()=>a.recordPendingReceipt('p',{serial:'serial-2',amount:'-1',date:'2026-12-23'}));assert.equal(a.pendingRemaining(a.db.pendingPurchases[0]),1);
+  a.recordPendingReceipt('p',{serial:'serial-2',amount:'100',date:'2026-12-23'});assert.equal(a.pendingRemaining(a.db.pendingPurchases[0]),0);assert.equal(a.supplierBalance('s'),200);
+});
+
+test('teslimi geri almak stoğu ve tedarikçi alacağını geri getirir', () => {
+  const a=app();a.db.models=[{id:'m',code:'A8'}];a.db.suppliers=[{id:'s',name:'Tedarikçi'}];a.db.items=[];a.db.supplierPayments=[{supplierId:'s',amount:100}];a.db.pendingPurchases=[{id:'p',modelId:'m',supplierId:'s',quantity:1,amount:100,status:'pending'}];
+  const item=a.recordPendingReceipt('p',{serial:'abc-1',amount:'100',date:'2026-12-23'});a.save();a.undoPendingReceipt(item.id);
+  assert.equal(a.getDb().items.length,0);assert.equal(a.supplierBalance('s'),-100);assert.equal(a.pendingRemaining(a.getDb().pendingPurchases[0]),1);assert.equal(a.getDb().reversals[0].type,'pending_receipt');
+});
+
+test('satılan teslim geri alınamaz', () => {
+  const a=app();a.db.models=[{id:'m',code:'A8'}];a.db.suppliers=[{id:'s',name:'Tedarikçi'}];a.db.items=[];a.db.supplierPayments=[];a.db.pendingPurchases=[{id:'p',modelId:'m',supplierId:'s',quantity:1,amount:100,status:'pending'}];
+  const item=a.recordPendingReceipt('p',{serial:'abc-1',amount:'100',date:'2026-12-23'});item.status='sold';a.db.sales.push({itemId:item.id});a.save();a.undoPendingReceipt(item.id);
+  assert.equal(a.getDb().items.length,1);assert.equal(a.pendingRemaining(a.getDb().pendingPurchases[0]),0);assert.equal(a.supplierBalance('s'),100);
+});
+
+function saleSetup(){const a=app();a.db.models=[{id:'m',code:'D24',brand:'VARTA',name:'D24',capacity:'60Ah',warrantyMonths:24}];a.db.items=[{id:'i',serial:'BAT-001',modelId:'m',status:'stock',costPrice:3000}];a.db.customers=[{id:'c',name:'Müşteri'}];a.db.suppliers=[{id:'s',name:'Tedarikçi'}];return a;}
+function saleFields(overrides={}){return {itemId:'i',customerId:'c',date:'2026-12-23',warrantyStart:'2026-12-23',warrantyEnd:'2028-12-23',basePrice:'3750',discountRate:'0',vatRate:'20',scrapMode:'received',scrapAmount:'500',operationType:'battery_change',...overrides};}
+
+test('fatura stok, tedarikçi ve yönetim maliyetini doğru kaydeder ve tekrarını engeller',()=>{
+  const a=saleSetup();a.db.items=[];const data={supplierId:'s',invoiceNo:'INV-01',date:'2026-12-23',payment:'credit',allocate:true,expected:{gross:200,discount:100,net:100,vat:20,total:120},lines:[{modelId:'m',quantity:1,unitPrice:100,gross:100,discountRate:0,discount:0,vatRate:20,vat:20,serials:'P-1'},{modelId:'m',quantity:1,unitPrice:100,gross:100,discountRate:100,discount:100,vatRate:20,vat:0,serials:'FREE-1'}]};
+  const invoice=a.recordPurchaseInvoice(data);assert.equal(a.db.purchaseInvoices.length,1);assert.equal(a.supplierBalance('s'),120);assert.equal(a.db.items[1].costPrice,0);assert.equal(a.db.items[1].managementCostNet,50);assert.equal(a.db.items[0].managementCostNet,50);assert.equal(invoice.totals.total,12000);
+  assert.throws(()=>a.recordPurchaseInvoice(data),/önce/);assert.equal(a.db.items.length,2);const free=a.db.items[1];a.recordSale(saleFields({itemId:free.id,basePrice:'100',scrapMode:'deposit',scrapAmount:'10'}),'m');const r=a.netProfitReport();assert.equal(r.rows[0].cost,0);assert.equal(r.rows[0].managementCost,50);assert.equal(r.rows[0].managementProfit,50);assert.equal(r.managementProfit,50);
+});
+
+test('fatura yalnız serileri hareket görmemişse gerekçeyle geri alınabilir',()=>{
+  const make=()=>{const a=saleSetup();a.db.items=[];const data={supplierId:'s',invoiceNo:'UNDO',date:'2026-12-23',payment:'credit',allocate:false,expected:{gross:100,discount:0,net:100,vat:20,total:120},lines:[{modelId:'m',quantity:1,unitPrice:100,gross:100,discountRate:0,discount:0,vatRate:20,vat:20,serials:'P-1'}]};const inv=a.recordPurchaseInvoice(data);a.save();return {a,inv};};
+  let {a,inv}=make();a.undoPurchaseInvoice(inv.id);assert.equal(a.getDb().items.length,0);assert.equal(a.supplierBalance('s'),0);assert.equal(a.getDb().reversals.at(-1).type,'purchase_invoice');
+  ({a,inv}=make());a.db.items[0].status='sold';a.save();a.undoPurchaseInvoice(inv.id);assert.equal(a.getDb().items.length,1);assert.equal(a.getDb().purchaseInvoices.length,1);
+});
+
+test('işlem sırasında girilen KDV bilgileri satış, hurda ve hizmet raporuna otomatik yansır',()=>{
+  const a=saleSetup();a.db.items[0].purchaseVatRate=20;
+  a.recordSale(saleFields({creditTreatment:'scrap_purchase',creditVatRate:'0',operationType:'onsite',onsiteRoadFee:'200',onsiteServiceFee:'100',onsiteFuelCost:'60',onsiteOtherCost:'100',onsiteRevenueVatRate:'20',onsiteFuelVatRate:'20',onsiteOtherVatRate:'0'}),'m');
+  const scrap=a.db.scrapBatteries[0],service=a.db.services[0];assert.equal(scrap.creditTreatment,'scrap_purchase');assert.equal(scrap.creditVatRate,0);assert.equal(service.revenueVatRate,20);assert.equal(service.otherVatRate,0);
+  a.disposeScrap(scrap.id,{type:'unit',buyer:'Alıcı',amount:'1200',date:'2026-12-24',vatRate:'20'});
+  const r=a.netProfitReport();assert.equal(r.rows[0].profit,1250);assert.equal(r.scrapRows[0].profit,500);assert.equal(r.serviceRows[0].profit,100);assert.equal(r.profit,1850);assert.equal(r.calculated.length,3);
+  a.save();assert.equal(a.netProfitReport().profit,1850);
+});
+
+test('eksik ve geçersiz vergi bilgileri işlem sırasında ayırt edilir',()=>{
+  const a=saleSetup();a.db.items[0].purchaseVatRate=20;assert.throws(()=>a.recordSale(saleFields({creditTreatment:'scrap_purchase',creditVatRate:'-1'}),'m'));assert.equal(a.db.sales.length,0);
+  a.recordSale(saleFields({creditTreatment:'scrap_purchase',creditVatRate:''}),'m');const scrap=a.db.scrapBatteries[0];assert.equal(scrap.creditVatRate,'');assert.throws(()=>a.disposeScrap(scrap.id,{type:'unit',buyer:'Alıcı',amount:'1200',date:'2026-12-24',vatRate:'101'}));assert.equal(scrap.status,'stock');
+  a.disposeScrap(scrap.id,{type:'unit',buyer:'Alıcı',amount:'1200',date:'2026-12-24',vatRate:'0'});assert.equal(a.db.scrapMovements[0].vatRate,0);assert.equal(a.netProfitReport().scrapRows[0].excluded,true);
+});
+
+test('hızlı satışta eski akü indirimi müşteri bakiyesi ve kâra yansır',()=>{
+  const a=saleSetup();a.recordSale(saleFields(),'m');assert.equal(a.db.items[0].status,'sold');assert.equal(a.db.sales[0].price,4500);assert.equal(a.balance('c'),4000);assert.equal(a.customerFigures('c').revenue,4000);assert.equal(a.customerFigures('c').profit,1000);assert.equal(a.db.scrapBatteries[0].status,'stock');assert.equal(a.db.scrapBatteries[0].customerCredit,500);
+  assert.throws(()=>a.recordSale(saleFields(),'m'));assert.equal(a.db.sales.length,1);
+});
+
+test('depozito satış geliri değildir; eski akü gelince cari alacak doğar',()=>{
+  const a=saleSetup();a.recordSale(saleFields({scrapMode:'deposit'}),'m');assert.equal(a.balance('c'),5000);assert.equal(a.customerFigures('c').revenue,4500);a.db.payments.push({customerId:'c',type:'collection',amount:5000});assert.equal(a.balance('c'),0);
+  const d=a.db.scrapDeposits[0];a.receiveOldBattery(d.id,{date:'2026-12-24',serial:'OLD-1'});assert.equal(a.balance('c'),-500);assert.equal(a.db.scrapBatteries.length,1);assert.throws(()=>a.receiveOldBattery(d.id,{date:'2026-12-24'}));a.db.payments.push({customerId:'c',type:'refund',amount:500});assert.equal(a.balance('c'),0);
+});
+
+test('hurda çıkışı tek kez yapılır ve tedarikçi iadesi ayrıca alacak oluşturur',()=>{
+  const a=saleSetup();a.recordSale(saleFields(),'m');const scrap=a.db.scrapBatteries[0];a.disposeScrap(scrap.id,{type:'supplier',supplierId:'s',amount:'750',date:'2026-12-24'});assert.equal(a.supplierBalance('s'),-750);assert.equal(a.db.scrapMovements.length,1);assert.throws(()=>a.disposeScrap(scrap.id,{type:'unit',buyer:'Alıcı',amount:'750',date:'2026-12-24'}));assert.equal(a.db.scrapMovements.length,1);
+});
+
+test('yerinde hizmet satışla birlikte cariye ve maliyete eklenir',()=>{
+  const a=saleSetup();a.recordSale(saleFields({operationType:'onsite',onsiteRoadFee:'200',onsiteServiceFee:'100',onsiteFuelCost:'40',onsiteOtherCost:'10'}),'m');assert.equal(a.balance('c'),4300);assert.equal(a.customerFigures('c').profit,1250);assert.equal(a.db.services[0].saleId,a.db.sales[0].id);
+});
+
+test('teslim alınmayan ve depozito seçilmeyen eski aküyle satış kaydedilmez',()=>{
+  const a=saleSetup();assert.throws(()=>a.recordSale(saleFields({scrapMode:'stop'}),'m'));assert.equal(a.db.items[0].status,'stock');assert.equal(a.db.sales.length,0);
+});
+
+test('hızlı satış araması model ve seri numarasıyla stoktaki ürünü bulur',()=>{
+  const a=saleSetup();a.setQuery('T60');assert.doesNotMatch(a.quickView(),/VARTA · D24/);
+  a.setQuery('D24');assert.match(a.quickView(),/VARTA · D24/);a.setQuery('BAT-001');assert.match(a.quickView(),/VARTA · D24/);a.db.items[0].status='sold';assert.doesNotMatch(a.quickView(),/VARTA · D24/);
+});
+
+test('kiloyla hurda çıkışında ağırlık ve kg fiyatı tutarla uyuşmalıdır',()=>{
+  const a=saleSetup();a.recordSale(saleFields(),'m');const scrap=a.db.scrapBatteries[0];assert.throws(()=>a.disposeScrap(scrap.id,{type:'kg',buyer:'Alıcı',weightKg:'10',kgPrice:'25',amount:'200',date:'2026-12-24'}));
+  const m=a.disposeScrap(scrap.id,{type:'kg',buyer:'Alıcı',weightKg:'10',kgPrice:'25',amount:'250',date:'2026-12-24'});assert.equal(m.weightKg,10);assert.equal(m.kgPrice,25);assert.equal(m.amount,250);
+});
+
+test('hurda çıkışının geri alınması tedarikçi alacağını geri çevirir',()=>{
+  const a=saleSetup();a.recordSale(saleFields(),'m');const scrap=a.db.scrapBatteries[0],move=a.disposeScrap(scrap.id,{type:'supplier',supplierId:'s',amount:'750',date:'2026-12-24'});a.save();a.undoScrapDisposal(move.id);assert.equal(a.supplierBalance('s'),0);assert.equal(a.getDb().scrapBatteries[0].status,'stock');assert.equal(a.getDb().scrapMovements.length,0);assert.equal(a.getDb().reversals.at(-1).type,'scrap_disposal');
+});
+
+test('depozito teslimi geri alınca müşteri bakiyesi ve eski akü durumu düzelir',()=>{
+  const a=saleSetup();a.recordSale(saleFields({scrapMode:'deposit'}),'m');const d=a.db.scrapDeposits[0],scrap=a.receiveOldBattery(d.id,{date:'2026-12-24'});a.save();a.undoScrapReceipt(scrap.id);assert.equal(a.balance('c'),5000);assert.equal(a.getDb().scrapBatteries.length,0);assert.equal(a.getDb().scrapDeposits[0].status,'pending');
+});
+
+test('satışı geri almak bağlı hizmet, hurda ve cari etkilerini birlikte düzeltir',()=>{
+  const a=saleSetup();const sale=a.recordSale(saleFields({operationType:'onsite',onsiteRoadFee:'200',onsiteServiceFee:'100',onsiteFuelCost:'40',onsiteOtherCost:'10'}),'m');a.save();a.reverseTransaction('sale',sale.id);assert.equal(a.balance('c'),0);assert.equal(a.getDb().items[0].status,'stock');assert.equal(a.getDb().scrapBatteries.length,0);assert.equal(a.getDb().services.length,0);assert.equal(a.getDb().reversals.at(-1).services.length,1);
+});
+
+test('hurda çıkışı bulunan satış çıkış geri alınmadan geri çevrilmez',()=>{
+  const a=saleSetup();const sale=a.recordSale(saleFields(),'m'),scrap=a.db.scrapBatteries[0];a.disposeScrap(scrap.id,{type:'unit',buyer:'Alıcı',amount:'600',date:'2026-12-24'});a.save();a.reverseTransaction('sale',sale.id);assert.equal(a.getDb().sales.length,1);assert.equal(a.getDb().scrapBatteries[0].status,'disposed');assert.equal(a.getDb().items[0].status,'sold');
+});
+
+
+test('bekleyen ürün tahmini sipariş tutarını ve alacağı değiştirmeden düzeltilir',()=>{
+  const a=app();a.db.models=[{id:'m',code:'A8'}];a.db.suppliers=[{id:'s',name:'KARAT'}];a.db.supplierPayments=[{supplierId:'s',amount:10163.76}];a.db.pendingPurchases=[{id:'p',modelId:'m',supplierId:'s',quantity:1,amount:10163.77,status:'pending'}];
+  a.updatePendingEstimate('p','10163.76','Net ve KDV toplamı; fatura ile doğrulanacak.');const p=a.db.pendingPurchases[0];assert.equal(p.amount,10163.77);assert.equal(a.pendingReceiptEstimate(p),'10163.76');assert.equal(a.supplierBalance('s'),-10163.76);
+  a.recordPendingReceipt('p',{serial:'A8-1',amount:'10163.76',date:'2026-12-23'});assert.equal(a.supplierBalance('s'),0);assert.throws(()=>a.updatePendingEstimate('p','10163.77','değişiklik'),/teslim alınmamış/);
+});
+
+
+test('önerilen fiyat, ayarlı kurala göre yuvarlanır ve bedelsiz N70 ile eşleşir',()=>{
+ const a=app();a.db.models=[{id:'n',code:'N70',profitMargin:20,salesVatRate:20,freePricingReferenceGross:7431.61,priceRounding:'up10'}];const paid={modelId:'n',status:'stock',costPrice:7431.62,purchaseVatRate:20},free={modelId:'n',status:'stock',costPrice:0,purchaseVatRate:20};assert.equal(a.unitSuggestedPrice(paid).total,9290);assert.equal(a.unitSuggestedPrice(free).total,9290);assert.equal(free.costPrice,0);assert.equal(a.roundSalePrice(5224.06,'up10'),5230);assert.equal(a.roundSalePrice(5224.06,'nearest10'),5220);assert.equal(a.roundSalePrice(5224.06,'up100'),5300);assert.equal(a.roundSalePrice(5230,'up10'),5230);assert.equal(a.roundSalePrice(1,'nearest10'),10);
+});
+
+
+test('yeni modelin varsayılan yuvarlama kuralı tercihi ve mevcut kayıtları korur',()=>{
+ const a=app();assert.equal(a.defaultPriceRounding({models:[{priceRounding:'up100'},{priceRounding:'up100'}]}),'up100');assert.equal(a.defaultPriceRounding({models:[{priceRounding:'up10'},{priceRounding:'none'}]}),'none');assert.equal(a.defaultPriceRounding({defaultPriceRounding:'nearest10',models:[{priceRounding:'up100'}]}),'nearest10');assert.equal(a.defaultPriceRounding({models:[]}),'none');assert.equal(a.validRounding('other'),false);
+ const item={modelId:'m',status:'stock',costPrice:4179.24,purchaseVatRate:20};for(const [rule,expected] of [['up100',5300],['up10',5230],['nearest10',5220]]){a.db.models=[{id:'m',profitMargin:20,salesVatRate:20,priceRounding:rule}];assert.equal(a.unitSuggestedPrice(item).total,expected);}
+});
+
+
+test('satış fiyatı KDV dahil veya hariç girildiğinde hesap ve kayıt tutarlıdır',()=>{
+  const a=app();const inc=a.calculateSaleTotals('9300','included','0','20'),exc=a.calculateSaleTotals('7750','excluded','0','20');assert.equal(inc.baseAmount,7750);assert.equal(inc.vatAmount,1550);assert.equal(inc.totalAmount,9300);assert.equal(exc.totalAmount,9300);
+  const discounted=a.calculateSaleTotals('9300','included','10','20');assert.equal(discounted.baseAmount,7750);assert.equal(discounted.discountAmount,775);assert.equal(discounted.netAmount,6975);assert.equal(discounted.vatAmount,1395);assert.equal(discounted.totalAmount,8370);
+  const penny=a.calculateSaleTotals('0.03','included','0','20');assert.equal(penny.totalAmount,0.03);assert.equal(penny.netAmount+penny.vatAmount,0.03);assert.equal(a.calculateSaleTotals('100.001','included','0','20'),null);assert.equal(a.calculateSaleTotals('100','included','101','20'),null);assert.equal(a.calculateSaleTotals('100','included','0',''),null);assert.equal(a.calculateSaleTotals('100','included','','20'),null);assert.equal(a.calculateSaleTotals('100','included','0','0').totalAmount,100);assert.equal(a.calculateSaleTotals('100','included','100','20').totalAmount,0);
+  const b=saleSetup();b.recordSale(saleFields({basePrice:'7750',priceBasis:'included',priceBasisAmount:'9300',discountRate:'10',scrapAmount:'500',creditTreatment:'discount'}),'m');const sale=b.db.sales[0];assert.equal(sale.price,8370);assert.equal(sale.basePrice,7750);assert.equal(sale.discountAmount,775);assert.equal(sale.vatAmount,1395);assert.equal(b.balance('c'),7870);
+});
+
+
+test('Eski akü satış indirimi KDV dökümüne ve cariye bir kez yansır', () => {
+  for (const [basis, price] of [['included','9300'],['excluded','7750']]) {
+    const a=saleSetup();a.db.items[0].purchaseVatRate=20;
+    const sale=a.recordSale(saleFields({priceBasis:basis,priceBasisAmount:price,discountRate:'10',scrapAmount:'500',creditTreatment:'discount'}),'m');
+    const tax=a.recordedSaleTaxAfterOldBattery(sale);
+    assert.equal(sale.price,8370);assert.equal(sale.vatAmount,1395);
+    assert.equal(tax.totalAmount,7870);assert.equal(tax.netAmount,6558.33);assert.equal(tax.vatAmount,1311.67);
+    assert.equal(tax.discountNet,416.67);assert.equal(tax.discountVat,83.33);
+    assert.equal(a.balance('c'),7870);assert.equal(a.netProfitReport().rows[0].revenue,6558.33);
+    a.db.scrapBatteries[0].creditTreatment='scrap_purchase';assert.equal(a.recordedSaleTaxAfterOldBattery(sale),null);assert.equal(a.balance('c'),7870);
+    a.db.scrapBatteries[0].creditTreatment='';assert.equal(a.recordedSaleTaxAfterOldBattery(sale),null);
+    a.db.scrapBatteries[0].creditTreatment='discount';assert.equal(a.recordedSaleTaxAfterOldBattery(sale).vatAmount,1311.67);
+  }
+});
+
+test('Eski akü indiriminde kuruş, sıfır KDV ve sınır değerleri', () => {
+  const a=app(), total=a.calculateSaleTotals('0.03','included','0','20');
+  const penny=a.saleTaxAfterOldBattery(total,'20','0.01');assert.equal(penny.totalAmount,0.02);assert.equal(penny.netAmount+penny.vatAmount,0.02);
+  assert.equal(a.saleTaxAfterOldBattery(total,'20','0.04'),null);assert.equal(a.saleTaxAfterOldBattery(total,'20','0.001'),null);assert.equal(a.saleTaxAfterOldBattery(total,'20',''),null);
+  const zero=a.calculateSaleTotals('100','included','0','0');assert.equal(a.saleTaxAfterOldBattery(zero,'0','30').vatAmount,0);assert.equal(a.saleTaxAfterOldBattery(zero,'0','100').totalAmount,0);
+  const b=saleSetup();const s=b.recordSale(saleFields({scrapMode:'deposit',scrapAmount:'500'}),'m');assert.equal(b.recordedSaleTaxAfterOldBattery(s),null);assert.equal(b.balance('c'),5000);
+});
+
+test('satışla birlikte tahsilat cariyi bir kez azaltır ve satış geri alındığında ödeme korunur',()=>{
+  const a=saleSetup();a.db.items[0].purchaseVatRate=20;
+  a.db.sales.push({id:'prior',customerId:'c',price:1000});
+  const sale=a.recordSale(saleFields({priceBasis:'included',priceBasisAmount:'9300',discountRate:'10',scrapAmount:'500',creditTreatment:'discount',salePaymentAmount:'3000',salePaymentMethod:'card'}),'m');
+  assert.equal(a.db.payments.length,1);const p=a.db.payments[0];assert.equal(p.saleId,sale.id);assert.equal(p.customerId,'c');assert.equal(p.type,'collection');assert.equal(p.method,'card');assert.equal(p.amount,3000);assert.equal(a.balance('c'),5870);assert.equal(a.netProfitReport().rows.find(r=>r.sale.id===sale.id).revenue,6558.33);
+  a.save();a.reverseTransaction('sale',sale.id);assert.equal(a.getDb().payments.length,1);assert.equal(a.balance('c'),-2000);assert.equal(a.getDb().items[0].status,'stock');
+});
+
+test('satış tahsilatında sıfır, fazla ödeme ve geçersiz girişler',()=>{
+  const invalid=saleSetup();for(const data of [{salePaymentAmount:'-1',salePaymentMethod:'cash'},{salePaymentAmount:'0.001',salePaymentMethod:'cash'},{salePaymentAmount:'100',salePaymentMethod:''},{salePaymentAmount:'100',salePaymentMethod:'invalid'}]){assert.throws(()=>invalid.recordSale(saleFields(data),'m'));assert.equal(invalid.db.items[0].status,'stock');assert.equal(invalid.db.sales.length,0);assert.equal(invalid.db.payments.length,0);}
+  const noPayment=saleSetup();noPayment.recordSale(saleFields({salePaymentAmount:'0'}),'m');assert.equal(noPayment.db.payments.length,0);assert.equal(noPayment.balance('c'),4000);
+  const overpaid=saleSetup();overpaid.recordSale(saleFields({salePaymentAmount:'4100',salePaymentMethod:'cash'}),'m');assert.equal(overpaid.balance('c'),-100);
+  const deposit=saleSetup();deposit.recordSale(saleFields({scrapMode:'deposit',scrapAmount:'500',salePaymentAmount:'3000',salePaymentMethod:'transfer',operationType:'onsite',onsiteRoadFee:'200',onsiteServiceFee:'100',onsiteFuelCost:'0',onsiteOtherCost:'0'}),'m');assert.equal(deposit.balance('c'),2300);
+});
+
+test('ürün barkodu UPC-A ve EAN biçiminde eşleşir, satışta tek satır olur ve stok / cari / kâr güncellenir',()=>{
+  const a=saleSetup();a.db.items[0].purchaseVatRate=20;a.db.products=[{id:'oil',name:'Motor yağı',barcode:'0123456789012',kind:'product',category:'yağ',openingQty:3,unitCost:20,salePrice:30,vatRate:20,purchaseVatRate:20,active:true}];
+  assert.equal(a.productForBarcode('123456789012').id,'oil');assert.equal(a.productForBarcode('0123456789012').id,'oil');assert.equal(a.productForBarcode('000000000000'),null);
+  const sale=a.recordSale(saleFields({scrapMode:'received',scrapAmount:'0'}),'m',[{productId:'oil',quantity:2}]);
+  assert.equal(sale.productLines.length,1);assert.equal(sale.catalogTotal,60);assert.equal(a.businessProductStock('oil'),1);assert.equal(a.balance('c'),4560);
+  const income=a.financeIncomeTotals();assert.equal(income.battery,4500);assert.equal(income.products,60);const cost=a.financeExpenseTotals();assert.equal(cost.products,40);
+  const report=a.netProfitReport();assert.equal(report.productRows.length,1);assert.equal(report.productRows[0].revenue,50);assert.equal(report.productRows[0].cost,33.33);assert.equal(report.productRows[0].profit,16.67);
+  a.save();a.reverseTransaction('sale',sale.id);assert.equal(a.businessProductStock('oil'),3);assert.equal(a.balance('c'),0);
+});
+
+test('aynı katalog ürünü satış sepetine mükerrer eklenemez ve yetersiz stok satışı değiştirmez',()=>{
+  const a=saleSetup();a.db.products=[{id:'filter',name:'Filtre',barcode:'12345670',kind:'product',openingQty:1,unitCost:10,salePrice:20,vatRate:20,purchaseVatRate:20,active:true}];
+  assert.throws(()=>a.recordSale(saleFields({scrapMode:'received',scrapAmount:'0'}),'m',[{productId:'filter',quantity:1},{productId:'filter',quantity:1}]),/birden fazla satıra/);assert.equal(a.db.sales.length,0);assert.equal(a.db.items[0].status,'stock');
+  assert.throws(()=>a.recordSale(saleFields({scrapMode:'received',scrapAmount:'0'}),'m',[{productId:'filter',quantity:2}]),/stokta yetersiz/);assert.equal(a.db.sales.length,0);assert.equal(a.db.items[0].status,'stock');assert.equal(a.businessProductStock('filter'),1);
+});

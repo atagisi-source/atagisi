@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0c2340" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/app-icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/app-icon-180.png" />
+    <title>Rehber Oto Teknoloji | İşletme Yönetim Sistemi</title>
+    <link rel="stylesheet" href="src/styles.css?v=20261226-personal-expenses-1" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="toast-region" class="toast-region" aria-live="polite"></div>
+    <script src="src/invoice-core.js?v=2"></script>
+    <script src="src/supabase-client.bundle.js?v=2"></script>
+    <script src="src/barcode-camera.bundle.js?v=2"></script>
+    <script src="src/app.js?v=40"></script>
+    <script src="src/cloud-sync.js?v=6"></script>
+    <script>
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (!document.querySelector('.modal-backdrop')) location.reload();
+        });
+        window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(registration => registration.update()).catch(() => {}));
+      }
+    </script>
+  </body>
+</html>

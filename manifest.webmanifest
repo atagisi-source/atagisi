@@ -1,0 +1,27 @@
+{
+  "id": "/",
+  "name": "Rehber Oto Teknoloji İşletme Yönetim Sistemi",
+  "short_name": "Rehber Oto",
+  "description": "Rehber Oto Teknoloji stok, satış ve servis yönetimi",
+  "lang": "tr-TR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f7fa",
+  "theme_color": "#0c2340",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icons/app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

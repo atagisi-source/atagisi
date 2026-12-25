@@ -12,7 +12,7 @@ async function initializeSupabase() {
     if (location.protocol === 'file:') {
       throw new Error('Bulut bağlantısı için uygulamayı masaüstü kısa yolundan veya http://localhost:4173 adresinden açın. index.html dosyasını doğrudan açınca bulut bağlantısı çalışmaz.');
     }
-    const response = await fetch('/api/supabase-config', { cache: 'no-store' });
+    const response = await fetch(window.rehberApiUrl('/api/supabase-config'), { cache: 'no-store' });
     if (!response.ok) throw new Error('Supabase ayarı okunamadı.');
     const config = await response.json();
     if (!config.configured) {

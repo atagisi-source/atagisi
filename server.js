@@ -38,6 +38,7 @@ const publicFiles = new Set([
   '/icons/app-icon-192.png',
   '/icons/app-icon-512.png',
   '/src/app.js',
+  '/src/api-base.js',
   '/src/barcode-camera.bundle.js',
   '/src/cloud-sync.js',
   '/src/invoice-core.js',
@@ -48,6 +49,7 @@ const publicFiles = new Set([
 function allowedBrowserOrigin(req) {
   const origin = req.headers.origin;
   if (!origin) return false;
+  if (origin === 'capacitor://localhost') return true;
   const cloudOrigins = [process.env.PUBLIC_APP_ORIGIN, process.env.RENDER_EXTERNAL_URL].filter(Boolean);
   for (const candidate of cloudOrigins) {
     try { if (new URL(candidate).origin === origin) return true; } catch {}
@@ -69,6 +71,17 @@ function rejectUntrustedOrigin(req, res) {
 
 const requestHandler = (req, res) => {
   const requestPath = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+  const origin = req.headers.origin;
+  if (origin && allowedBrowserOrigin(req)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Vary', 'Origin');
+  }
+  if (req.method === 'OPTIONS') {
+    if (!allowedBrowserOrigin(req)) return res.writeHead(403).end('İstek kaynağı izinli değil.');
+    return res.writeHead(204).end();
+  }
   if (requestPath === '/health' && (req.method === 'GET' || req.method === 'HEAD')) {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     return res.end(req.method === 'HEAD' ? undefined : 'ok');

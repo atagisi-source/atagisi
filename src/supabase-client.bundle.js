@@ -21092,7 +21092,7 @@ ${suffix}`;
         if (location.protocol === "file:") {
           throw new Error("Bulut ba\u011Flant\u0131s\u0131 i\xE7in uygulamay\u0131 masa\xFCst\xFC k\u0131sa yolundan veya http://localhost:4173 adresinden a\xE7\u0131n. index.html dosyas\u0131n\u0131 do\u011Frudan a\xE7\u0131nca bulut ba\u011Flant\u0131s\u0131 \xE7al\u0131\u015Fmaz.");
         }
-        const response = await fetch("/api/supabase-config", { cache: "no-store" });
+        const response = await fetch(window.rehberApiUrl("/api/supabase-config"), { cache: "no-store" });
         if (!response.ok) throw new Error("Supabase ayar\u0131 okunamad\u0131.");
         const config = await response.json();
         if (!config.configured) {

@@ -1,0 +1,9 @@
+{
+  "appId": "com.rehberoto.teknoloji",
+  "appName": "Rehber Oto Teknoloji",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "automatic",
+    "backgroundColor": "#f1f6fc"
+  }
+}

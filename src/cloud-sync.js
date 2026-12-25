@@ -209,7 +209,7 @@
     if (localStorage.getItem(remoteBackupKey) !== remoteBackup) throw new Error('Bulut yedeği doğrulanamadı; sıfırlama yapılmadı.');
     backupLocal();
 
-    const blank = app.normalizeState({});
+    const blank = app.normalizeState({ models: [], items: [], customers: [] });
     state.active = false;
     state.blocked = true;
     status('syncing', { organization: latest.organization_name || 'Rehber Oto Teknoloji', message: 'Bulut kayıtları yedeklendi; boş başlangıç kaydediliyor…' });

@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'rehber-oto-shell-';
-const CACHE_NAME = 'rehber-oto-shell-v16';
+const CACHE_NAME = 'rehber-oto-shell-v17';
 const SHELL_FILES = [
   '/',
   '/index.html',
@@ -13,8 +13,8 @@ const SHELL_FILES = [
   '/src/invoice-core.js?v=4',
   '/src/supabase-client.bundle.js?v=2',
   '/src/barcode-camera.bundle.js?v=2',
-  '/src/app.js?v=45',
-  '/src/cloud-sync.js?v=7'
+  '/src/app.js?v=46',
+  '/src/cloud-sync.js?v=8'
 ];
 
 self.addEventListener('install', event => {

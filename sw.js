@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'rehber-oto-shell-';
-const CACHE_NAME = 'rehber-oto-shell-v32';
+const CACHE_NAME = 'rehber-oto-shell-v33';
 const SHELL_FILES = [
   '/',
   '/index.html',
@@ -8,7 +8,7 @@ const SHELL_FILES = [
   '/icons/app-icon-180.png',
   '/icons/app-icon-192.png',
   '/icons/app-icon-512.png',
-  '/src/styles.css?v=20261227-appointment-whatsapp-1',
+  '/src/styles.css?v=20261227-appointment-whatsapp-2',
   '/src/api-base.js?v=1',
   '/src/invoice-core.js?v=4',
   '/src/supplier-ledger.js?v=2',

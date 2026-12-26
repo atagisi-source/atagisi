@@ -712,3 +712,27 @@ tbody tr:hover td { background: #f7fbfe; }
   .sale-battery-actions { grid-column: 1 / -1; justify-content: flex-end; }
   .sale-battery-actions .btn { flex: 1 1 0; }
 }
+
+@media (max-width: 620px) {
+  .inventory-serial-table { overflow: visible; padding: 0 10px 10px; border: 0; background: transparent; box-shadow: none; }
+  .inventory-serial-table table { width: 100%; min-width: 0; border-collapse: separate; border-spacing: 0; }
+  .inventory-serial-table thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+  .inventory-serial-table tbody { display: grid; gap: 9px; }
+  .inventory-serial-table tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px 10px; min-width: 0; padding: 12px; border: 1px solid #dce5ec; border-radius: 13px; background: #fff; }
+  .inventory-serial-table td { display: block; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; white-space: normal; font-size: .76rem; }
+  .inventory-serial-table td:nth-child(1) { grid-column: 1 / -1; padding-bottom: 8px; border-bottom: 1px solid #edf1f4; color: var(--navy); font-size: .92rem; }
+  .inventory-serial-table td:nth-child(2), .inventory-serial-table td:nth-child(3) { grid-column: 1 / -1; }
+  .inventory-serial-table td:nth-child(2)::before,
+  .inventory-serial-table td:nth-child(3)::before,
+  .inventory-serial-table td:nth-child(4)::before,
+  .inventory-serial-table td:nth-child(5)::before,
+  .inventory-serial-table td:nth-child(6)::before { display: block; margin-bottom: 3px; color: var(--muted); font-size: .67rem; font-weight: 650; }
+  .inventory-serial-table td:nth-child(2)::before { content: 'Model'; }
+  .inventory-serial-table td:nth-child(3)::before { content: 'Tedarikçi / alış'; }
+  .inventory-serial-table td:nth-child(4)::before { content: 'Güncel alış · KDV dahil'; }
+  .inventory-serial-table td:nth-child(5)::before { content: 'Ağırlıklı ortalama / adet · KDV hariç'; }
+  .inventory-serial-table td:nth-child(6)::before { content: 'Durum'; }
+  .inventory-serial-table td:nth-child(7) { grid-column: 1 / -1; }
+  .inventory-serial-table td:nth-child(7) .inline-actions { display: grid; grid-template-columns: repeat(auto-fit,minmax(78px,1fr)); gap: 7px; }
+  .inventory-serial-table td:nth-child(7) .btn { min-height: 40px; margin: 0; }
+}

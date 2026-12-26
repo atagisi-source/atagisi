@@ -490,6 +490,7 @@ tbody tr:hover td { background: #f7fbfe; }
 .dashboard-action-primary-grid .btn { min-height: 46px; }
 .dashboard-action-secondary-row { margin-top: 8px; }
 .dashboard-action-secondary-row .btn { min-height: 38px; font-size: .78rem; }
+.dashboard-action-secondary-row .dashboard-session-action { grid-column: 1 / -1; justify-self: start; min-width: 150px; }
 .dashboard-summary-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 0 10px; }
 @media (max-width: 760px) {
   .dashboard-overview { margin-bottom: 16px; }
@@ -677,6 +678,13 @@ tbody tr:hover td { background: #f7fbfe; }
   .mobile-home-welcome span { color: #687581; font-size: .62rem; font-weight: 800; letter-spacing: .11em; }
   .mobile-home-welcome h2 { margin: 6px 0 3px; color: #111827; font-size: 1.65rem; }
   .mobile-home-welcome p { margin: 0; color: #65717d; font-size: .82rem; }
+  .mobile-home-account { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding: 10px 11px; border: 1px solid #d9dee4; border-radius: 13px; background: #fff; }
+  .mobile-home-account-copy { display: grid; gap: 3px; min-width: 0; }
+  .mobile-home-account-copy strong { color: #253341; font-size: .74rem; }
+  .mobile-home-account-copy small { overflow: hidden; color: #65717d; font-size: .68rem; text-overflow: ellipsis; white-space: nowrap; }
+  .mobile-home-account > .btn { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; min-height: 38px; padding: 6px 9px; font-size: .7rem; white-space: nowrap; }
+  .mobile-home-account-icon { display: inline-flex; }
+  .mobile-home-account-icon svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .mobile-home-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
   .mobile-home-stats article { display: grid; align-content: space-between; gap: 10px; min-width: 0; min-height: 72px; padding: 10px; border: 1px solid #d9dee4; border-radius: 13px; background: #fff; }
   .mobile-home-stats span { color: #66727d; font-size: .66rem; line-height: 1.2; }

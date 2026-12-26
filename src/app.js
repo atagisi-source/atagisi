@@ -742,6 +742,8 @@
       cash:'<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18m-7 5h3"/><circle cx="8" cy="15" r="1"/>',
       warranty:'<path d="M12 3 19 6v5c0 4.5-3 7.5-7 10-4-2.5-7-5.5-7-10V6l7-3Z"/><path d="m9 12 2 2 4-4"/>',
       reports:'<path d="M4 20V11h4v9m4 0V4h4v16m4 0v-7h-4"/><path d="M2 20h20"/>',
+      login:'<path d="M10 17l5-5-5-5m5 5H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/>',
+      logout:'<path d="M14 17l5-5-5-5m5 5H7"/><path d="M12 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6"/>',
       settings:'<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/>'
     };
     return `<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">${icons[id]||icons.dashboard}</svg>`;
@@ -778,6 +780,11 @@
     ].filter(Boolean);
     const recentSales = [...db.sales].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
     const latestScrapList=latestScrapPriceLists()[0]||null,scrapEstimate=latestScrapList?scrapListSummary(latestScrapList):null;
+    const sessionActive = Boolean(cloudStatus.email);
+    const sessionAction = sessionActive ? 'cloud-signout' : 'cloud-account';
+    const sessionLabel = sessionActive ? 'Oturumu kapat' : 'Oturum aç';
+    const sessionDetail = sessionActive ? `Buluta bağlı · ${cloudStatus.email}` : 'Bulut hesabına bağlanın';
+    const sessionIcon = sessionActive ? 'logout' : 'login';
     const mobileHomeAction=(label,detail,icon,attributes,variant='')=>`<button type="button" class="mobile-home-action ${variant}" ${attributes}><span class="mobile-home-action-icon">${navIcon(icon)}</span><span class="mobile-home-action-copy"><strong>${esc(label)}</strong><small>${esc(detail)}</small></span><span class="mobile-home-action-arrow" aria-hidden="true">›</span></button>`;
     const mobileActions=[
       canManage('quick')?mobileHomeAction('Yeni satış','Müşteri ve seri numarası seç','quick','data-action="open-sale"','primary'):null,
@@ -792,13 +799,14 @@
       <div class="dashboard-page-intro"><div><h2>Genel Bakış</h2><p>Stok, cari ve garanti durumunun özeti</p></div></div>
       <section class="mobile-home-panel" aria-label="Mobil ana ekran">
         <div class="mobile-home-welcome"><div><span>REHBER OTO TEKNOLOJİ</span><h2>Merhaba</h2><p>İşletme işlemlerine hızlıca ulaşın.</p></div></div>
+        <div class="mobile-home-account"><div class="mobile-home-account-copy"><strong>Hesap oturumu</strong><small>${esc(sessionDetail)}</small></div><button type="button" class="btn ${sessionActive?'outline danger':'primary'}" data-action="${sessionAction}"><span class="mobile-home-account-icon">${navIcon(sessionIcon)}</span>${sessionLabel}</button></div>
         <div class="mobile-home-stats"><article><span>Açık iş emri</span><strong>${openWorkOrders}</strong></article><article><span>Bugünkü araçlar</span><strong>${todayVehicles}</strong></article><article><span>Satılabilir stok</span><strong>${inStock.length}</strong></article></div>
         <div class="mobile-home-actions"><h3>Hızlı işlemler</h3>${mobileActions||'<p class="muted">Bu hesap için hızlı işlem yetkisi tanımlı değil.</p>'}</div>
       </section>
       <section class="dashboard-action-panel" aria-label="Hızlı işlemler">
         <div class="dashboard-action-heading"><h3>Hızlı işlemler</h3><span>Günlük kayıt ve aramalar</span></div>
         <div class="dashboard-action-primary-grid"><button class="btn primary" data-action="workorder-quick">+ Hızlı iş emri</button><button class="btn primary dashboard-sale-action" data-action="open-sale">+ Hızlı satış · QR / plaka</button></div>
-        <div class="dashboard-action-secondary-row"><button class="btn outline" data-action="open-incoming">+ Alış girişi</button><a class="btn outline varta-shortcut" href="https://www.varta-automotive.com/tr-tr/aku-bulucu" target="_blank" rel="noopener noreferrer">Varta akü bulucu ↗</a></div>
+        <div class="dashboard-action-secondary-row"><button class="btn outline" data-action="open-incoming">+ Alış girişi</button><a class="btn outline varta-shortcut" href="https://www.varta-automotive.com/tr-tr/aku-bulucu" target="_blank" rel="noopener noreferrer">Varta akü bulucu ↗</a><button type="button" class="btn ${sessionActive?'outline danger':'primary'} dashboard-session-action" data-action="${sessionAction}">${sessionLabel}</button></div>
         ${location.protocol === 'capacitor:' ? '' : '<p class="dashboard-install-tip">iPhone’da uygulamayı ana ekrana eklemek için Safari’de Paylaş → Ana Ekrana Ekle’yi seçin.</p>'}
       </section>
       <section class="panel dashboard-attention"><div class="panel-header"><div><h3>Günlük takip</h3><span>İşlem bekleyen kayıtları açın</span></div><span>${attention.length} konu</span></div><div class="panel-body">${attention.length?'<div class="dashboard-attention-list">'+attention.map(task=>'<button type="button" class="dashboard-attention-item" data-view="'+task.view+'"><span class="dashboard-attention-count">'+task.count+'</span><span><strong>'+esc(task.title)+'</strong><small>'+esc(task.detail)+'</small></span><span class="dashboard-attention-arrow" aria-hidden="true">›</span></button>').join('')+'</div>':'<div class="dashboard-all-clear"><strong>Şu an takip gerektiren açık konu yok.</strong><span>Yeni kayıtlar ve güncellemeler burada görünür.</span></div>'}</div></section>

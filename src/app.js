@@ -768,7 +768,6 @@
     const supplierBalances=db.suppliers.map(record=>supplierBalance(record.id));
     const supplierPayable=supplierBalances.reduce((sum,value)=>sum+Math.max(0,value),0);
     const supplierReceivable=supplierBalances.reduce((sum,value)=>sum+Math.max(0,-value),0);
-    const activeWarranty = db.sales.filter(warrantyIsActive).length;
     const openWorkOrders=db.workOrders.filter(order=>!['completed','cancelled'].includes(order.stage)).length;
     const todayKey=today(),todayActivities=[...db.workOrders.filter(order=>order.date===todayKey&&order.stage!=='cancelled'),...db.appointments.filter(appointment=>String(appointment.startAt||'').slice(0,10)===todayKey&&appointment.status!=='İptal')],todayVehicles=new Set(todayActivities.map(record=>record.vehicleId?`vehicle:${record.vehicleId}`:record.customerId?`customer:${record.customerId}`:record.id)).size;
     const lowModels = db.models.filter(m => stockItems(m.id).length <= n(m.reorderLevel));
@@ -796,7 +795,7 @@
       canViewPage('sales')?mobileHomeAction('Satış geçmişi','Son satışları ve iadeleri aç','sales','data-view="sales"'):null
     ].filter(Boolean).join('');
     return layout(`<div class="dashboard-page"><section class="dashboard-overview">
-      <div class="dashboard-page-intro"><div><h2>Genel Bakış</h2><p>Stok, cari ve garanti durumunun özeti</p></div></div>
+      <div class="dashboard-page-intro"><div><h2>Genel Bakış</h2><p>Stok, cari ve günlük iş durumunun özeti</p></div></div>
       <section class="mobile-home-panel" aria-label="Mobil ana ekran">
         <div class="mobile-home-welcome"><div><span>REHBER OTO TEKNOLOJİ</span><h2>Merhaba</h2><p>İşletme işlemlerine hızlıca ulaşın.</p></div></div>
         <div class="mobile-home-stats"><article><span>Açık iş emri</span><strong>${openWorkOrders}</strong></article><article><span>Bugünkü araçlar</span><strong>${todayVehicles}</strong></article><article><span>Satılabilir stok</span><strong>${inStock.length}</strong></article></div>
@@ -812,7 +811,6 @@
       <div class="dashboard-summary-heading"><h3>Özet göstergeler</h3><span>Stok, cari ve günlük iş durumu</span></div>
       <div class="metrics dashboard-metrics">
         <article class="metric green"><div class="label">Satılabilir stok</div><div class="value">${inStock.length} adet</div><div class="note">${db.models.length} kayıtlı model · ${db.models.filter(m => stockItems(m.id).length).length} modelde stok var</div></article>
-        <article class="metric"><div class="label">Aktif garanti</div><div class="value">${activeWarranty} adet</div><div class="note">Bugün itibarıyla geçerli</div></article>
         <article class="metric green"><div class="label">Açık iş emri</div><div class="value">${openWorkOrders}</div><div class="note">İşlemde veya bekliyor</div></article>
         <article class="metric"><div class="label">Bugünkü araçlar</div><div class="value">${todayVehicles}</div><div class="note">Randevu ve iş emirleri</div></article>
       </div>

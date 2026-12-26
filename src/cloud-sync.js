@@ -82,18 +82,32 @@
     return { state: merged, conflicts: [...new Set(conflicts)], additions };
   }
   const localSummary = () => app.localSummary();
-  const status = (name, extra = {}) => app.setCloudStatus({ state: name, email: state.session?.user?.email || '', revision: state.revision, ...extra });
-  const modal = (title, html) => {
-    document.querySelector('[data-cloud-modal]')?.remove();
+  const closeAuthGate = () => {
+    document.querySelector('[data-cloud-modal].auth-gate')?.remove();
+    document.body.classList.remove('auth-gate-open');
+  };
+  const status = (name, extra = {}) => {
+    app.setCloudStatus({ state: name, email: state.session?.user?.email || '', revision: state.revision, ...extra });
+    if (['connected', 'syncing', 'remote-changed', 'conflict'].includes(name)) closeAuthGate();
+  };
+  const modal = (title, html, { locked = false } = {}) => {
+    const previous = document.querySelector('[data-cloud-modal]');
+    if (previous?.classList.contains('auth-gate')) document.body.classList.remove('auth-gate-open');
+    previous?.remove();
     const root = document.createElement('div');
     root.dataset.cloudModal = 'true';
     root.className = 'modal-backdrop';
-    root.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="modal-head"><h3>${esc(title)}</h3><button class="close" data-cloud-close aria-label="Kapat">×</button></div><div class="form" style="padding:0">${html}</div></section>`;
-    root.addEventListener('click', event => { if (event.target === root || event.target.closest('[data-cloud-close]')) root.remove(); });
+    if (locked) { root.classList.add('auth-gate'); document.body.classList.add('auth-gate-open'); }
+    root.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="modal-head"><h3>${esc(title)}</h3>${locked ? '' : '<button class="close" data-cloud-close aria-label="Kapat">×</button>'}</div><div class="form" style="padding:0">${html}</div></section>`;
+    root.addEventListener('click', event => { if (!locked && (event.target === root || event.target.closest('[data-cloud-close]'))) root.remove(); });
     document.body.append(root);
     return root;
   };
-  const closeModal = () => document.querySelector('[data-cloud-modal]')?.remove();
+  const closeModal = () => {
+    const root = document.querySelector('[data-cloud-modal]');
+    if (root?.classList.contains('auth-gate')) document.body.classList.remove('auth-gate-open');
+    root?.remove();
+  };
 
   async function acceptPendingInvite(session = state.session) {
     const code = localStorage.getItem(pendingInviteKey);
@@ -109,28 +123,42 @@
     finally { state.inviteActivation = null; }
   }
 
-  function openLogin(message = '') {
+  function openLogin(message = '', required = false) {
     if (!state.client) {
-      modal('Supabase bulut hesabı', `<p class="form-note">${esc(window.rehberSupabaseConnection?.message || 'Supabase bağlantısı hazırlanıyor. Biraz sonra yeniden deneyin.')}</p><div class="form-actions"><button type="button" class="btn outline" data-cloud-close>Kapat</button></div>`);
+      const connectionMessage = message || window.rehberSupabaseConnection?.message || 'Bulut bağlantısı kurulamadı. Yeniden deneyin.';
+      const root = modal(required ? 'Rehber Oto Teknoloji’ye giriş yap' : 'Supabase bulut hesabı', `<p class="form-note" role="status">${esc(connectionMessage)}</p><div class="form-actions">${required ? '<button type="button" class="btn primary" id="cloud-login-retry">Bağlantıyı yeniden dene</button>' : '<button type="button" class="btn outline" data-cloud-close>Kapat</button>'}</div>`, { locked: required });
+      root.querySelector('#cloud-login-retry')?.addEventListener('click', async event => {
+        const button = event.currentTarget;
+        button.disabled = true; button.textContent = 'Bağlanıyor…';
+        try { await window.rehberSupabaseRetry?.(); }
+        finally {
+          if (!state.client) { button.disabled = false; button.textContent = 'Yeniden dene'; }
+        }
+      });
       return;
     }
-    const root = modal('Supabase bulut hesabı', `<p class="form-note">Bulut kayıtlarına erişmek için bu kuruluşun yöneticisi veya yetkili kullanıcısı olarak giriş yapın. Parolanız yalnızca Supabase Auth’a gönderilir; uygulama veritabanında saklanmaz.</p>${message ? `<p class="form-note" role="status">${esc(message)}</p>` : ''}<form id="cloud-login-form"><div class="field"><label>E-posta</label><input type="email" name="email" autocomplete="username" required></div><div class="field"><label>Parola</label><input type="password" name="password" autocomplete="current-password" required></div><div class="form-actions"><button type="button" class="btn outline" data-cloud-close>Kapat</button><button type="submit" class="btn primary">Giriş yap</button></div></form><details style="margin-top:16px"><summary>Personel davetiyle hesap aç</summary><form id="cloud-register-form" style="margin-top:14px"><p class="form-note">Yöneticinizin verdiği davet kodunu ve davet edilen e-posta adresini kullanın. Parola Supabase Auth’ta tutulur.</p><div class="field"><label>Ad soyad</label><input name="displayName" maxlength="120" required></div><div class="field"><label>Davet e-postası</label><input type="email" name="email" autocomplete="email" required></div><div class="field"><label>Davet kodu</label><input name="inviteCode" autocomplete="off" required></div><div class="field"><label>Parola</label><input type="password" name="password" autocomplete="new-password" minlength="8" required></div><div class="form-actions"><button type="submit" class="btn primary">Personel hesabı oluştur</button></div></form></details>`);
+    const dismiss = required ? '' : '<button type="button" class="btn outline" data-cloud-close>Kapat</button>';
+    const root = modal(required ? 'Rehber Oto Teknoloji’ye giriş yap' : 'Supabase bulut hesabı', `<p class="form-note">İşletme kayıtlarına erişmek için personel e-posta ve parolanızla giriş yapın. Parolanız Supabase Auth’ta korunur.</p>${message ? `<p class="form-note" role="status">${esc(message)}</p>` : ''}<form id="cloud-login-form"><div class="field"><label for="cloud-login-email">E-posta</label><input id="cloud-login-email" type="email" name="email" autocomplete="username" required></div><div class="field"><label for="cloud-login-password">Parola</label><input id="cloud-login-password" type="password" name="password" autocomplete="current-password" required></div><div class="form-actions">${dismiss}<button type="submit" class="btn primary">Giriş yap</button></div></form><details><summary>Personel davetiyle hesap aç</summary><form id="cloud-register-form"><p class="form-note">Yöneticinizin verdiği davet kodunu ve davet edilen e-posta adresini kullanın.</p><div class="field"><label>Ad soyad</label><input name="displayName" maxlength="120" required></div><div class="field"><label>Davet e-postası</label><input type="email" name="email" autocomplete="email" required></div><div class="field"><label>Davet kodu</label><input name="inviteCode" autocomplete="off" required></div><div class="field"><label>Parola</label><input type="password" name="password" autocomplete="new-password" minlength="8" required></div><div class="form-actions"><button type="submit" class="btn primary">Personel hesabı oluştur</button></div></form></details>`, { locked: required });
     root.querySelector('#cloud-login-form').addEventListener('submit', async event => {
       event.preventDefault();
       const button = root.querySelector('button[type="submit"]');
       const form = new FormData(event.currentTarget);
       button.disabled = true;
       button.textContent = 'Bağlanıyor…';
-      const { error } = await state.client.auth.signInWithPassword({ email: String(form.get('email')).trim(), password: String(form.get('password')) });
-      if (error) {
+      try {
+        const { error } = await state.client.auth.signInWithPassword({ email: String(form.get('email')).trim(), password: String(form.get('password')) });
+        if (error) throw error;
+        if (!required) closeModal();
+        else { button.textContent = 'Oturum doğrulanıyor…'; button.disabled = true; }
+      } catch (error) {
         button.disabled = false;
         button.textContent = 'Giriş yap';
         const feedback = document.createElement('p');
         feedback.className = 'form-note';
         feedback.setAttribute('role', 'alert');
         feedback.textContent = error.message.includes('Invalid login credentials') ? 'E-posta veya parola doğru değil. Bu Supabase projesinde tanımlı hesabı kullanın.' : `Giriş yapılamadı: ${error.message}`;
-        root.querySelector('form').append(feedback);
-      } else closeModal();
+        root.querySelector('#cloud-login-form').append(feedback);
+      }
     });
     root.querySelector('#cloud-register-form').addEventListener('submit', async event => {
       event.preventDefault();
@@ -284,6 +312,7 @@
     app.setCloudUser({ email: state.session?.user?.email, role: 'viewer' });
     app.clearState();
     status('unavailable', { message: 'Bu hesap artık kuruluşta yetkili değil. Bu oturumdaki bulut kayıtları temizlendi; yöneticiyle görüşün.' });
+    if (location.protocol !== 'file:') openLogin('Bu hesap kuruluşta yetkili değil. Yetkili personel hesabıyla giriş yapın.', true);
   }
 
   async function readWorkspace() {
@@ -450,8 +479,14 @@
           const sameAsLatest = stableValue(app.snapshot()) === stableValue(app.normalizeState(row.state));
           if (sameAsLatest) activateRemote({ ...row, state: app.normalizeState(row.state) });
           else if (localSummary().total === 0 || localMatchesSyncedSnapshot()) applyLatestRemote(row);
-          else openRemoteChoice(row);
-        } else if (localSummary().total > 0) showInitialTransfer(row);
+          else {
+            status('remote-changed', { organization: row.organization_name || 'Rehber Oto Teknoloji', message: 'Giriş doğrulandı. Yerel ve bulut kayıtları eşleştirme bekliyor.' });
+            openRemoteChoice(row);
+          }
+        } else if (localSummary().total > 0) {
+          status('remote-changed', { organization: row.organization_name || 'Rehber Oto Teknoloji', message: 'Giriş doğrulandı. Yerel kayıtları buluta aktarma seçimi bekliyor.' });
+          showInitialTransfer(row);
+        }
         else activateRemote(row);
         state.seenSession = state.session?.user?.id || '';
         return;
@@ -474,6 +509,7 @@
         clearRevokedWorkspace();
       } else {
         status('unavailable', { message: `Bulut çalışma alanı okunamadı: ${error.message}` });
+        if (location.protocol !== 'file:') openLogin(`Bulut erişimi doğrulanamadı: ${error.message}`, true);
       }
     }
   }
@@ -500,6 +536,7 @@
         app.setCloudUser({ role: 'admin', email: 'Yerel yönetici' });
         status(state.client ? 'signed-out' : 'unavailable');
       }
+      if (state.client && location.protocol !== 'file:') openLogin('İşletme kayıtlarına erişmek için giriş yapın.', true);
       return;
     }
     const userId = session.user.id;
@@ -515,6 +552,7 @@
       state.seenSession = userId;
       state.loadingFor = '';
       status('unavailable', { message: `Personel daveti etkinleştirilemedi: ${error.message}` });
+      if (location.protocol !== 'file:') openLogin(`Personel daveti doğrulanamadı: ${error.message}`, true);
       return;
     }
     await refreshWorkspace(false);
@@ -544,7 +582,11 @@
     state.client = window.rehberSupabase;
     state.client.auth.onAuthStateChange((_event, session) => { setTimeout(() => handleSession(session), 0); });
     const { data, error } = await state.client.auth.getSession();
-    if (error) status('unavailable', { message: `Auth oturumu okunamadı: ${error.message}` });
+    if (error) {
+      const message = `Auth oturumu okunamadı: ${error.message}`;
+      status('unavailable', { message });
+      if (location.protocol !== 'file:') openLogin(message, true);
+    }
     else await handleSession(data.session);
   }
 
@@ -605,7 +647,17 @@
     state.timer = setTimeout(() => { makeSnapshot(); }, 450);
   });
   window.addEventListener('rehber-supabase-ready', initialize);
-  window.addEventListener('rehber-supabase-error', () => status('unavailable', { message: window.rehberSupabaseConnection?.message || 'Supabase bağlantısı başlatılamadı.' }));
+  window.addEventListener('rehber-supabase-error', () => {
+    const message = window.rehberSupabaseConnection?.message || 'Supabase bağlantısı başlatılamadı.';
+    status('unavailable', { message });
+    if (location.protocol !== 'file:') openLogin(message, true);
+  });
+  const handleSupabaseNotConfigured = () => {
+    const message = 'Bulut giriş ayarı eksik. Supabase bağlantısını yöneticiniz kontrol etmelidir.';
+    if (location.protocol === 'file:' || ['localhost', '127.0.0.1'].includes(location.hostname)) status('local', { message });
+    else { status('unavailable', { message }); openLogin(message, true); }
+  };
+  window.addEventListener('rehber-supabase-not-configured', handleSupabaseNotConfigured);
   if (window.rehberSupabase) initialize();
-  else if (window.rehberSupabaseConnection?.state === 'not-configured') status('unavailable', { message: 'SUPABASE_URL veya SUPABASE_PUBLISHABLE_KEY ayarı eksik.' });
+  else if (window.rehberSupabaseConnection?.state === 'not-configured') handleSupabaseNotConfigured();
 })();

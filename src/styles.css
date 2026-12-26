@@ -736,3 +736,28 @@ tbody tr:hover td { background: #f7fbfe; }
   .inventory-serial-table td:nth-child(7) .inline-actions { display: grid; grid-template-columns: repeat(auto-fit,minmax(78px,1fr)); gap: 7px; }
   .inventory-serial-table td:nth-child(7) .btn { min-height: 40px; margin: 0; }
 }
+
+.auth-startup { display: grid; min-height: 100dvh; place-items: center; padding: 24px; color: #fff; background: radial-gradient(circle at 50% 20%, #21496d, #0c2340 62%); }
+.auth-startup-card { display: grid; justify-items: center; gap: 8px; text-align: center; }
+.auth-startup-mark { display: grid; width: 52px; height: 52px; place-items: center; border-radius: 15px; color: #fff; background: linear-gradient(135deg,#169bd5,#1769aa); font-size: 1.55rem; font-weight: 800; }
+.auth-startup h1 { margin: 6px 0 0; font-size: 1.35rem; }
+.auth-startup p { margin: 0; color: #c3d4e3; }
+.auth-startup-status { margin-top: 9px; color: #d8e7f4; font-size: .85rem; }
+body.auth-gate-open { overflow: hidden; }
+.auth-gate.modal-backdrop { z-index: 100; padding: 24px; background: radial-gradient(circle at 50% 20%, #21496d, #0c2340 62%); backdrop-filter: none; }
+.auth-gate .modal { display: flex; width: min(460px,100%); max-height: min(760px,calc(100dvh - 48px)); flex-direction: column; overflow: hidden; border: 1px solid #d9e5ee; border-radius: 20px; box-shadow: 0 22px 65px #04132355; }
+.auth-gate .modal-head { flex: 0 0 auto; padding: 23px 24px 12px; border-bottom: 0; }
+.auth-gate .modal-head h3 { color: var(--navy); font-size: 1.28rem; }
+.auth-gate .modal > .form { min-height: 0; overflow: auto; padding: 8px 24px 24px !important; -webkit-overflow-scrolling: touch; }
+.auth-gate #cloud-login-form, .auth-gate #cloud-register-form { display: grid; gap: 12px; margin-top: 14px; }
+.auth-gate details { margin-top: 18px; padding-top: 14px; border-top: 1px solid #e4ebf0; }
+.auth-gate details > summary { min-height: 44px; color: var(--navy); font-weight: 700; }
+.auth-gate .form-actions .btn { min-height: 46px; }
+@media (max-width: 620px) {
+  .auth-startup { min-height: 100dvh; padding: calc(24px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom)); }
+  .auth-gate.modal-backdrop { padding: 0; }
+  .auth-gate .modal { width: 100%; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; }
+  .auth-gate .modal-head { padding: calc(22px + env(safe-area-inset-top)) 20px 12px; }
+  .auth-gate .modal > .form { padding: 8px 20px calc(22px + env(safe-area-inset-bottom)) !important; }
+  .auth-gate #cloud-login-form input, .auth-gate #cloud-register-form input { min-height: 48px; font-size: 16px; }
+}

@@ -17,6 +17,7 @@ async function initializeSupabase() {
     const config = await response.json();
     if (!config.configured) {
       window.rehberSupabaseConnection = { state: 'not-configured' };
+      window.dispatchEvent(new CustomEvent('rehber-supabase-not-configured'));
       return;
     }
     const client = createClient(config.url, config.publishableKey, {

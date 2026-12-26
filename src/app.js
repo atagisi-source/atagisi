@@ -51,7 +51,7 @@
   }
   const addMonths = (value, months) => { if(!/^\d{4}-\d{2}-\d{2}$/.test(value)) return ''; const [year,month,day]=value.split('-').map(Number);const target=new Date(Date.UTC(year,month-1+n(months),1));const y=target.getUTCFullYear(),m=target.getUTCMonth()+1,last=new Date(Date.UTC(y,m,0)).getUTCDate();return `${y}-${String(m).padStart(2,'0')}-${String(Math.min(day,last)).padStart(2,'0')}`; };
   const currentUser = { name: 'Yerel yönetici', role: 'admin' };
-  let cloudStatus = { state: 'local' };
+  let cloudStatus = { state: ['https:', 'capacitor:', 'ionic:'].includes(location.protocol) ? 'checking' : 'local' };
   const isAdmin = () => currentUser.role === 'admin';
   const isService = () => currentUser.role === 'service';
   const permissionSections = [
@@ -1440,6 +1440,11 @@
   }
 
   function render() {
+    if (location.protocol !== 'file:' && ['checking', 'signed-out', 'unavailable'].includes(cloudStatus.state)) {
+      const message = cloudStatus.state === 'checking' ? 'Oturumunuz kontrol ediliyor…' : cloudStatus.state === 'signed-out' ? 'İşletme kayıtlarını açmak için giriş yapın.' : 'Bulut bağlantısı kurulamadı. Giriş ekranı hazırlanıyor…';
+      $('#app').innerHTML = `<main class="auth-startup" aria-live="polite"><div class="auth-startup-card"><span class="auth-startup-mark">R</span><h1>Rehber Oto Teknoloji</h1><p>İşletme Yönetim Sistemi</p><span class="auth-startup-status">${esc(message)}</span></div></main>`;
+      return;
+    }
     const views = { dashboard: dashboardView, inventory: inventoryView, quick: quickView, scrap: scrapView, sales: salesView, customers: customersView, suppliers: suppliersView, vehicles: vehiclesView, services: servicesView, products: businessProductsView, workorders: workOrdersView, appointments: appointmentsView, cash: cashView, warranty: warrantyView, reports: reportsView, settings: settingsView };
     const allowedViews=['dashboard','inventory','quick','sales','customers','suppliers','scrap','vehicles','services','products','workorders','appointments','cash','warranty','reports','settings'].filter(id=>canViewPage(id)&&(!isService()||serviceViews.has(id)));
     if (!allowedViews.includes(activeView)) activeView = allowedViews[0] || '';

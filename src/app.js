@@ -2085,7 +2085,13 @@
     const root=modal('Tedarikçiye ödeme',`<form class="form" id="supplier-payment-form"><div class="form-note">Fiili ödeme tutarını girin. En fazla ₺0,01 olan yuvarlama farkı ayrıca cari hesaba uygulanır; kasa/banka hareketine eklenmez. Hesap seçerseniz yalnız fiili ödeme tutarı kasadan çıkar.</div><div class="field"><label>Tedarikçi *</label><select name="supplierId" required>${supplierOptions()}</select></div><div class="form-grid"><div class="field"><label>Fiili ödeme tutarı ₺ *</label><input required type="number" min="0.01" step="0.01" name="amount"></div><div class="field"><label>Yuvarlama farkı ₺ (en fazla ±0,01)</label><input type="number" min="-0.01" max="0.01" step="0.01" name="roundingAdjustment" value="0.00"></div><div class="field"><label>Ödeme tarihi (bilinmiyorsa boş bırakın)</label><input type="date" name="date"></div></div><div class="form-grid"><div class="field"><label>Kasa / banka hesabı</label><select name="cashAccountId">${cashAccountOptions()}</select></div><div class="field"><label>Açıklama / ödeme yöntemi</label><input name="note"></div></div><div class="form-actions"><button type="button" class="btn outline" data-close-modal>Vazgeç</button><button class="btn primary">Kaydet</button></div></form>`);
     $('#supplier-payment-form',root).addEventListener('submit',e=>{
       e.preventDefault();const f=getForm(e.currentTarget),amount=Number(f.amount);let amountCents,roundingCents;
-      try{amountCents=SupplierLedger.cents(amount,'Fiili ödeme');roundingCents=SupplierLedger.roundingAdjustmentCents(f.roundingAdjustment);}catch(error){return toast(error.message,true);}
+      try{
+        const toCents=(value,label)=>{const valueNumber=Number(value??0),rounded=Math.round((valueNumber+Number.EPSILON)*100);if(!Number.isFinite(valueNumber)||Math.abs(valueNumber*100-rounded)>0.00001)throw Error(`${label}: tutarı kuruş hassasiyetinde girin.`);return rounded;};
+        const roundingValue=f.roundingAdjustment===''?0:Number(f.roundingAdjustment),roundedAdjustment=Math.round((roundingValue+Number.EPSILON)*100);
+        if(!Number.isFinite(roundingValue)||Math.abs(roundingValue*100-roundedAdjustment)>0.00001||Math.abs(roundedAdjustment)>1)throw Error('Yuvarlama farkı -₺0,01 ile +₺0,01 arasında olmalı.');
+        amountCents=typeof SupplierLedger!=='undefined'?SupplierLedger.cents(amount,'Fiili ödeme'):toCents(amount,'Fiili ödeme');
+        roundingCents=typeof SupplierLedger!=='undefined'?SupplierLedger.roundingAdjustmentCents(f.roundingAdjustment):roundedAdjustment;
+      }catch(error){return toast(error.message,true);}
       if(amountCents<=0||amountCents+roundingCents<=0)return toast('Fiili ödeme ve yuvarlama farkını kontrol edin.',true);
       if(f.cashAccountId&&!f.date)return toast('Kasa hareketi için ödeme tarihi gerekli.',true);
       db=load();const payment={id:uid('supplier_payment'),...f,amount:amountCents/100,roundingAdjustment:roundingCents/100};db.supplierPayments.push(payment);

@@ -354,6 +354,9 @@ tbody tr:hover td { background: #f7fbfe; }
 .model-price { border: 1px solid #e0edf6; border-radius: 10px; background: #f4f9fd; line-height: 1.45; }
 .model-sale-price { border-color: #cde9d9; background: #f0faf4; color: #08764b; }
 .model-cost-price { background: #f4f9fd; }
+.model-promo-share { border-color: #f0dfad; background: #fff9e9; color: #805400; }
+.model-promo-share small { color: #6e5d3d; }
+.inventory-promo-note { margin: 12px 18px 0; }
 .model-actions { gap: 7px; }
 .quick-product { padding: 17px; }
 .quick-workorder-form { gap: 12px; }

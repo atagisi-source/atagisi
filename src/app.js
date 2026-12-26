@@ -685,7 +685,12 @@
 
   function layout(content) {
     const cloudConnected = cloudStatus.state === 'connected' || cloudStatus.state === 'syncing' || cloudStatus.state === 'remote-changed' || cloudStatus.state === 'conflict';
-    const accountLabel = cloudConnected ? `☁ ${cloudStatus.email || 'Bulut hesabı'}` : cloudStatus.state === 'unavailable' ? 'Bulut ayarını kontrol edin' : 'Buluta bağlan';
+    const sessionActive = Boolean(cloudStatus.email);
+    const sessionShortLabel = sessionActive ? 'Hesap' : 'Giriş';
+    const cloudStateLabel = cloudStatus.state === 'syncing' ? 'Buluta kaydediliyor' : cloudStatus.state === 'remote-changed' ? 'Bulutta yeni sürüm var' : cloudStatus.state === 'conflict' ? 'Bulut eşitlemesi durdu' : cloudConnected ? 'Buluta bağlı' : cloudStatus.state === 'unavailable' ? 'Bulut bağlantısı kontrol edilmeli' : cloudStatus.state === 'checking' ? 'Oturum doğrulanıyor' : 'Oturum kapalı';
+    const sessionPanel = sessionActive
+      ? `<div class="topbar-session" aria-label="Oturum paneli"><button type="button" class="topbar-session-account is-active" data-action="cloud-account" aria-label="Bulut hesabı ve bağlantı durumu" title="${esc(cloudStatus.message||cloudStateLabel)}"><span class="topbar-session-copy"><strong class="topbar-session-state ${cloudConnected?'is-connected':''}">${esc(cloudStateLabel)}</strong><small>${esc(cloudStatus.email)}</small></span><span class="topbar-session-icon">${navIcon('settings')}</span><span class="topbar-session-full-label">Hesap</span><span class="topbar-session-short-label">${sessionShortLabel}</span></button><button type="button" class="topbar-session-logout btn outline danger" data-action="cloud-signout" aria-label="Oturumu kapat" title="Oturumu kapat"><span class="topbar-session-icon">${navIcon('logout')}</span><span class="topbar-session-full-label">Oturumu kapat</span><span class="topbar-session-short-label">Çıkış</span></button></div>`
+      : `<div class="topbar-session" aria-label="Oturum paneli"><div class="topbar-session-copy"><strong class="topbar-session-state">${esc(cloudStateLabel)}</strong><small>${cloudStatus.state==='unavailable'?'Bağlantı ayarını kontrol edin':'İşletme bulutuna erişin'}</small></div><button type="button" class="topbar-session-login btn primary" data-action="cloud-account" aria-label="Oturum aç" title="${esc(cloudStatus.message||'Oturum aç')}"><span class="topbar-session-icon">${navIcon('login')}</span><span class="topbar-session-full-label">Oturum aç</span><span class="topbar-session-short-label">Giriş</span></button></div>`;
     const footerLabel = cloudConnected ? (cloudStatus.state === 'syncing' ? 'Buluta kaydediliyor…' : cloudStatus.state === 'remote-changed' ? 'Bulutta yeni sürüm var' : cloudStatus.state === 'conflict' ? 'Bulut eşitlemesi durdu' : 'Buluta bağlı') : 'Yerel kayıt modu · Bulut için giriş yapın';
     const mobileTabs = [['dashboard','Ana Sayfa'],['quick','Satış'],['workorders','İş Emri'],['inventory','Stok']].filter(([id]) => canViewPage(id) && (!isService() || serviceViews.has(id)));
     return `<div class="shell role-${esc(currentUser.role)}">
@@ -712,7 +717,7 @@
         <div class="sidebar-footer" data-cloud-footer>${esc(footerLabel)}</div>
       </aside>
       <main class="main">
-        <header class="topbar"><div class="topbar-brand"><h1>Rehber Oto Teknoloji</h1><p>İşletme Yönetim Sistemi</p></div>${globalSearchMarkup()}<button class="user-chip" data-action="cloud-account" aria-label="Bulut hesabı ve bağlantı durumu" title="${esc(accountLabel)}">${esc(accountLabel)}</button></header>
+        <header class="topbar"><div class="topbar-brand"><h1>Rehber Oto Teknoloji</h1><p>İşletme Yönetim Sistemi</p></div>${globalSearchMarkup()}${sessionPanel}</header>
         <details class="mobile-menu" id="mobile-menu-panel"><summary>Menü</summary><nav class="mobile-nav" aria-label="Ana menü">
           ${nav('dashboard', 'Genel Bakış')}${nav('inventory', 'Stok')}${nav('quick', 'Hızlı Satış')}${nav('sales', 'Satışlar')}${nav('customers', 'Cariler')}${nav('suppliers', 'Tedarikçiler')}${nav('scrap', 'Hurda / Depozito')}${isService()?nav('vehicles','Araçlar'):''}${nav('services', 'Yerinde Hizmetler')}${nav('products', 'Ürün ve Hizmetler')}${nav('workorders', 'İş Emirleri')}${nav('appointments', 'Randevular')}${nav('cash', 'Kasa ve Banka')}${nav('warranty', 'Garanti')}${nav('reports', 'Raporlar')}${nav('settings', 'Ayarlar')}
         </nav></details>
@@ -780,11 +785,6 @@
     ].filter(Boolean);
     const recentSales = [...db.sales].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
     const latestScrapList=latestScrapPriceLists()[0]||null,scrapEstimate=latestScrapList?scrapListSummary(latestScrapList):null;
-    const sessionActive = Boolean(cloudStatus.email);
-    const sessionAction = sessionActive ? 'cloud-signout' : 'cloud-account';
-    const sessionLabel = sessionActive ? 'Oturumu kapat' : 'Oturum aç';
-    const sessionDetail = sessionActive ? `Buluta bağlı · ${cloudStatus.email}` : 'Bulut hesabına bağlanın';
-    const sessionIcon = sessionActive ? 'logout' : 'login';
     const mobileHomeAction=(label,detail,icon,attributes,variant='')=>`<button type="button" class="mobile-home-action ${variant}" ${attributes}><span class="mobile-home-action-icon">${navIcon(icon)}</span><span class="mobile-home-action-copy"><strong>${esc(label)}</strong><small>${esc(detail)}</small></span><span class="mobile-home-action-arrow" aria-hidden="true">›</span></button>`;
     const mobileActions=[
       canManage('quick')?mobileHomeAction('Yeni satış','Müşteri ve seri numarası seç','quick','data-action="open-sale"','primary'):null,
@@ -799,14 +799,13 @@
       <div class="dashboard-page-intro"><div><h2>Genel Bakış</h2><p>Stok, cari ve garanti durumunun özeti</p></div></div>
       <section class="mobile-home-panel" aria-label="Mobil ana ekran">
         <div class="mobile-home-welcome"><div><span>REHBER OTO TEKNOLOJİ</span><h2>Merhaba</h2><p>İşletme işlemlerine hızlıca ulaşın.</p></div></div>
-        <div class="mobile-home-account"><div class="mobile-home-account-copy"><strong>Hesap oturumu</strong><small>${esc(sessionDetail)}</small></div><button type="button" class="btn ${sessionActive?'outline danger':'primary'}" data-action="${sessionAction}"><span class="mobile-home-account-icon">${navIcon(sessionIcon)}</span>${sessionLabel}</button></div>
         <div class="mobile-home-stats"><article><span>Açık iş emri</span><strong>${openWorkOrders}</strong></article><article><span>Bugünkü araçlar</span><strong>${todayVehicles}</strong></article><article><span>Satılabilir stok</span><strong>${inStock.length}</strong></article></div>
         <div class="mobile-home-actions"><h3>Hızlı işlemler</h3>${mobileActions||'<p class="muted">Bu hesap için hızlı işlem yetkisi tanımlı değil.</p>'}</div>
       </section>
       <section class="dashboard-action-panel" aria-label="Hızlı işlemler">
         <div class="dashboard-action-heading"><h3>Hızlı işlemler</h3><span>Günlük kayıt ve aramalar</span></div>
         <div class="dashboard-action-primary-grid"><button class="btn primary" data-action="workorder-quick">+ Hızlı iş emri</button><button class="btn primary dashboard-sale-action" data-action="open-sale">+ Hızlı satış · QR / plaka</button></div>
-        <div class="dashboard-action-secondary-row"><button class="btn outline" data-action="open-incoming">+ Alış girişi</button><a class="btn outline varta-shortcut" href="https://www.varta-automotive.com/tr-tr/aku-bulucu" target="_blank" rel="noopener noreferrer">Varta akü bulucu ↗</a><button type="button" class="btn ${sessionActive?'outline danger':'primary'} dashboard-session-action" data-action="${sessionAction}">${sessionLabel}</button></div>
+        <div class="dashboard-action-secondary-row"><button class="btn outline" data-action="open-incoming">+ Alış girişi</button><a class="btn outline varta-shortcut" href="https://www.varta-automotive.com/tr-tr/aku-bulucu" target="_blank" rel="noopener noreferrer">Varta akü bulucu ↗</a></div>
         ${location.protocol === 'capacitor:' ? '' : '<p class="dashboard-install-tip">iPhone’da uygulamayı ana ekrana eklemek için Safari’de Paylaş → Ana Ekrana Ekle’yi seçin.</p>'}
       </section>
       <section class="panel dashboard-attention"><div class="panel-header"><div><h3>Günlük takip</h3><span>İşlem bekleyen kayıtları açın</span></div><span>${attention.length} konu</span></div><div class="panel-body">${attention.length?'<div class="dashboard-attention-list">'+attention.map(task=>'<button type="button" class="dashboard-attention-item" data-view="'+task.view+'"><span class="dashboard-attention-count">'+task.count+'</span><span><strong>'+esc(task.title)+'</strong><small>'+esc(task.detail)+'</small></span><span class="dashboard-attention-arrow" aria-hidden="true">›</span></button>').join('')+'</div>':'<div class="dashboard-all-clear"><strong>Şu an takip gerektiren açık konu yok.</strong><span>Yeni kayıtlar ve güncellemeler burada görünür.</span></div>'}</div></section>

@@ -203,6 +203,19 @@ button { transition: background-color .16s ease, border-color .16s ease, color .
 }
 .topbar h1 { color: var(--navy); font-size: 1.12rem; letter-spacing: -.025em; }
 .topbar p { font-size: .8rem; }
+.topbar-session { display: flex; min-width: 0; align-items: center; gap: 9px; margin-left: auto; padding: 6px 7px 6px 12px; border: 1px solid #d7e3ed; border-radius: 14px; background: #f8fbfd; }
+.topbar-session-copy { display: grid; min-width: 0; gap: 2px; }
+.topbar-session-state { position: relative; padding-left: 12px; color: #9b5d00; font-size: .71rem; font-weight: 750; line-height: 1.2; }
+.topbar-session-state::before { position: absolute; top: .3em; left: 0; width: 7px; height: 7px; border-radius: 50%; background: #d99123; content: ''; }
+.topbar-session-state.is-connected { color: #147a50; }
+.topbar-session-state.is-connected::before { background: #28a56d; }
+.topbar-session-copy small { max-width: min(26vw, 250px); overflow: hidden; color: var(--muted); font-size: .69rem; text-overflow: ellipsis; white-space: nowrap; }
+.topbar-session-account { display: inline-flex; min-width: 0; flex: 0 1 auto; align-items: center; gap: 9px; padding: 3px 5px; border: 0; border-radius: 9px; color: var(--navy); background: transparent; text-align: left; cursor: pointer; }
+.topbar-session-account:hover { background: #edf5fa; }
+.topbar-session-login, .topbar-session-logout { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 6px; min-height: 39px; padding: 8px 12px; white-space: nowrap; }
+.topbar-session-icon { display: inline-flex; }
+.topbar-session-icon svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.topbar-session-short-label { display: none; }
 .user-chip {
   min-height: 39px;
   max-width: min(40vw, 340px);
@@ -490,7 +503,6 @@ tbody tr:hover td { background: #f7fbfe; }
 .dashboard-action-primary-grid .btn { min-height: 46px; }
 .dashboard-action-secondary-row { margin-top: 8px; }
 .dashboard-action-secondary-row .btn { min-height: 38px; font-size: .78rem; }
-.dashboard-action-secondary-row .dashboard-session-action { grid-column: 1 / -1; justify-self: start; min-width: 150px; }
 .dashboard-summary-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 0 10px; }
 @media (max-width: 760px) {
   .dashboard-overview { margin-bottom: 16px; }
@@ -645,14 +657,20 @@ tbody tr:hover td { background: #f7fbfe; }
   .modal { max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 }
 @media (max-width: 620px) {
-  .topbar { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; gap: 8px 10px; min-height: 0; padding: calc(9px + env(safe-area-inset-top)) 12px 10px; }
+  .topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 10px; min-height: 0; padding: calc(9px + env(safe-area-inset-top)) 12px 10px; }
   .topbar-brand { grid-column: 1; grid-row: 1; min-width: 0; }
   .topbar h1 { overflow: hidden; font-size: .98rem; text-overflow: ellipsis; white-space: nowrap; }
   .topbar p { overflow: hidden; margin-top: 2px; font-size: .7rem; text-overflow: ellipsis; white-space: nowrap; }
   .topbar .global-search { grid-column: 1 / -1; grid-row: 2; width: 100%; min-width: 0; max-width: none; }
   .global-search input { min-height: 42px; font-size: 16px; }
-  .user-chip { grid-column: 2; grid-row: 1; display: grid; width: 44px; min-width: 44px; max-width: 44px; height: 42px; min-height: 42px; place-items: center; overflow: hidden; padding: 0; border-radius: 12px; font-size: 0; }
-  .user-chip::before { content: '☁'; color: #1769aa; font-size: 1.1rem; }
+  .topbar-session { grid-column: 2; grid-row: 1; gap: 5px; margin-left: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
+  .topbar-session-copy, .topbar-session-full-label { display: none; }
+  .topbar-session-account.is-active { display: grid; width: 42px; min-width: 42px; height: 40px; place-items: center; padding: 0; border: 1px solid #d7e3ed; border-radius: 11px; background: #f8fbfd; }
+  .topbar-session-account.is-active .topbar-session-short-label { display: none; }
+  .topbar-session-login, .topbar-session-logout { min-width: 76px; min-height: 40px; gap: 5px; padding: 7px 8px; border-radius: 11px; font-size: .7rem; }
+  .topbar-session-logout { min-width: 68px; }
+  .topbar-session-short-label { display: inline; }
+  .topbar-session-icon svg { width: 15px; height: 15px; }
   .content { padding: 14px 11px calc(82px + env(safe-area-inset-bottom)); }
   .btn { min-height: 44px; }
   .field input, .field select, .field textarea, .toolbar select, .search input { min-height: 44px; font-size: 16px; }
@@ -678,13 +696,6 @@ tbody tr:hover td { background: #f7fbfe; }
   .mobile-home-welcome span { color: #687581; font-size: .62rem; font-weight: 800; letter-spacing: .11em; }
   .mobile-home-welcome h2 { margin: 6px 0 3px; color: #111827; font-size: 1.65rem; }
   .mobile-home-welcome p { margin: 0; color: #65717d; font-size: .82rem; }
-  .mobile-home-account { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding: 10px 11px; border: 1px solid #d9dee4; border-radius: 13px; background: #fff; }
-  .mobile-home-account-copy { display: grid; gap: 3px; min-width: 0; }
-  .mobile-home-account-copy strong { color: #253341; font-size: .74rem; }
-  .mobile-home-account-copy small { overflow: hidden; color: #65717d; font-size: .68rem; text-overflow: ellipsis; white-space: nowrap; }
-  .mobile-home-account > .btn { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 6px; min-height: 38px; padding: 6px 9px; font-size: .7rem; white-space: nowrap; }
-  .mobile-home-account-icon { display: inline-flex; }
-  .mobile-home-account-icon svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .mobile-home-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
   .mobile-home-stats article { display: grid; align-content: space-between; gap: 10px; min-width: 0; min-height: 72px; padding: 10px; border: 1px solid #d9dee4; border-radius: 13px; background: #fff; }
   .mobile-home-stats span { color: #66727d; font-size: .66rem; line-height: 1.2; }

@@ -780,3 +780,6 @@ body.auth-gate-open { overflow: hidden; }
   .auth-gate .modal > .form { padding: 8px 20px calc(22px + env(safe-area-inset-bottom)) !important; }
   .auth-gate #cloud-login-form input, .auth-gate #cloud-register-form input { min-height: 48px; font-size: 16px; }
 }
+.whatsapp-consent { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid #c9d6e1; border-radius: 9px; background: #f7fbff; color: var(--ink); font-size: .8rem; line-height: 1.45; }
+.whatsapp-consent input { flex: 0 0 auto; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--blue); }
+.appointment-whatsapp-link { display: flex; justify-content: center; text-decoration: none; }

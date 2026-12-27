@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'rehber-oto-shell-';
-const CACHE_NAME = 'rehber-oto-shell-v42';
+const CACHE_NAME = 'rehber-oto-shell-v44';
 const SHELL_FILES = [
   '/',
   '/index.html',
@@ -8,14 +8,14 @@ const SHELL_FILES = [
   '/icons/app-icon-180.png',
   '/icons/app-icon-192.png',
   '/icons/app-icon-512.png',
-  '/src/styles.css?v=20261228-stock-planning-1',
+  '/src/styles.css?v=20261228-responsive-tables-2',
   '/src/api-base.js?v=1',
   '/src/invoice-core.js?v=4',
   '/src/supplier-ledger.js?v=2',
   '/src/supabase-client.bundle.js?v=3',
   '/src/barcode-camera.bundle.js?v=2',
   '/src/varta-catalog.js?v=1',
-  '/src/app.js?v=70',
+  '/src/app.js?v=71',
   '/src/cloud-sync.js?v=11'
 ];
 

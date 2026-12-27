@@ -6,11 +6,13 @@
   const app = window.rehberAppApi;
   const state = { client: null, session: null, revision: null, active: false, blocked: false, queue: Promise.resolve(), timer: null, poll: null, row: null, seenSession: '', loadingFor: '', inviteActivation: null, syncedHash: null };
   const pendingInviteKey = 'rehberOtoTakip.pendingEmployeeInviteCode';
+  const pendingInviteEmailKey = 'rehberOtoTakip.pendingEmployeeInviteEmail';
   const inviteHashKey = 'rehber-personel-daveti';
   try {
     const inviteHash = new URLSearchParams(window.location.hash.replace(/^#/, '')).get(inviteHashKey);
     if (inviteHash && /^[0-9a-f-]{36}$/i.test(inviteHash)) {
       localStorage.setItem(pendingInviteKey, inviteHash);
+      localStorage.removeItem(pendingInviteEmailKey);
       history.replaceState(null, '', `${location.pathname}${location.search}`);
     }
   } catch {}
@@ -128,11 +130,26 @@
   async function acceptPendingInvite(session = state.session) {
     const code = localStorage.getItem(pendingInviteKey);
     if (!code || !session?.user) return null;
+    const accountEmail = String(session.user.email || '').trim().toLocaleLowerCase('en-US');
+    const savedEmail = String(localStorage.getItem(pendingInviteEmailKey) || '').trim().toLocaleLowerCase('en-US');
+    if (savedEmail && savedEmail !== accountEmail) {
+      localStorage.removeItem(pendingInviteKey);
+      localStorage.removeItem(pendingInviteEmailKey);
+      throw new Error('Açık davet başka bir e-posta hesabına ait. Doğru personel davet bağlantısını açıp davet edilen e-posta ile giriş yapın.');
+    }
     if (state.inviteActivation) return state.inviteActivation;
     state.inviteActivation = (async () => {
       const { data, error } = await state.client.rpc('accept_rehber_employee_invite', { p_code: code });
-      if (error) throw error;
+      if (error) {
+        if (/farklı bir e-posta adresi için oluşturulmuş/i.test(String(error.message || ''))) {
+          localStorage.removeItem(pendingInviteKey);
+          localStorage.removeItem(pendingInviteEmailKey);
+          throw new Error('Açık davet başka bir e-posta hesabına ait. Doğru personel davet bağlantısını açıp davet edilen e-posta ile giriş yapın.');
+        }
+        throw error;
+      }
       localStorage.removeItem(pendingInviteKey);
+      localStorage.removeItem(pendingInviteEmailKey);
       return data;
     })();
     try { return await state.inviteActivation; }
@@ -225,7 +242,7 @@
       event.preventDefault();const form=new FormData(registerForm),code=String(form.get('inviteCode')||'').trim(),password=String(form.get('password')),confirmPassword=String(form.get('confirmPassword')),button=registerForm.querySelector('button[type="submit"]');registerForm.querySelector('.auth-feedback')?.remove();
       if(password.length<8){updateInvitePasswordHints();authFeedback(registerForm,'Yeni parola en az 8 karakter olmalı.','error');registerPassword.focus();return;}
       if(password!==confirmPassword){updateInvitePasswordHints();authFeedback(registerForm,'Parolalar eşleşmiyor. İki alanı aynı girin.','error');registerConfirm.focus();return;}
-      updateInvitePasswordHints();button.disabled=true;button.textContent='Hesap oluşturuluyor…';localStorage.setItem(pendingInviteKey,code);
+      updateInvitePasswordHints();button.disabled=true;button.textContent='Hesap oluşturuluyor…';localStorage.setItem(pendingInviteKey,code);localStorage.setItem(pendingInviteEmailKey,String(form.get('email')||'').trim().toLocaleLowerCase('en-US'));
       try {
         const { data, error } = await state.client.auth.signUp({email:String(form.get('email')).trim(),password,options:{emailRedirectTo:authEmailRedirectUrl()}});
         if(error)throw error;
@@ -253,6 +270,7 @@
       event.preventDefault();
       const code = String(new FormData(event.currentTarget).get('inviteCode')).trim();
       localStorage.setItem(pendingInviteKey, code);
+      localStorage.setItem(pendingInviteEmailKey, String(state.session?.user?.email || '').trim().toLocaleLowerCase('en-US'));
       const button = root.querySelector('button[type="submit"]'); button.disabled = true; button.textContent = 'Etkinleştiriliyor…';
       try {
         await acceptPendingInvite(state.session);

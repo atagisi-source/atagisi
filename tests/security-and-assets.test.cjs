@@ -150,6 +150,7 @@ test('masaüstü ve mobil gezinti ile boş tablo düzenleri responsive kalır', 
   assert.match(styles, /@media\s*\(max-width:\s*980px\)[\s\S]*?\.mobile-tabbar\s*\{[\s\S]*?display:\s*grid/);
   assert.match(styles, /@media\s*\(max-width:\s*620px\)[\s\S]*?table:has\(> tbody > tr:only-child > td\[colspan\]\)[\s\S]*?min-width:\s*0/);
   assert.match(styles, /\.dashboard-page \.dashboard-overview > :not\(\.mobile-home-panel\):not\(\.dashboard-attention\)/);
+  assert.match(styles, /@media\s*\(max-width:\s*620px\)[\s\S]*?\.mobile-home-panel\s*\{\s*display:\s*contents\s*;\s*\}[\s\S]*?\.dashboard-attention\s*\{\s*order:\s*2\s*;\s*\}/);
   assert.match(styles, /table:has\(> tbody > tr:only-child > td\[colspan\]\) > thead\s*\{\s*display:\s*none/);
   assert.match(styles, /tbody > tr > td\[colspan\]\s*\{[\s\S]*?overflow-wrap:\s*anywhere/);
   assert.match(styles, /@media\s*\(max-width:\s*760px\)[\s\S]*?\.topbar\s*\{\s*display:\s*grid/);

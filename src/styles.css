@@ -776,11 +776,15 @@ tbody tr:hover td { background: #f7fbfe; }
 .mobile-home-panel { display: none; }
 @media (max-width: 620px) {
   .dashboard-page { display: block; }
-  .dashboard-page .dashboard-overview { margin: 0; }
+  .dashboard-page .dashboard-overview { display: flex; flex-direction: column; gap: 14px; margin: 0; }
   .dashboard-page .dashboard-overview > :not(.mobile-home-panel):not(.dashboard-attention),
   .dashboard-page > .grid-two,
   .dashboard-page > .panel { display: none; }
-  .mobile-home-panel { display: grid; gap: 14px; }
+  .mobile-home-panel { display: contents; }
+  .mobile-home-welcome { order: 0; }
+  .mobile-home-stats { order: 1; }
+  .dashboard-attention { order: 2; }
+  .mobile-home-actions { order: 3; }
   .mobile-home-welcome { padding: 6px 2px 1px; }
   .mobile-home-welcome span { color: #687581; font-size: .62rem; font-weight: 800; letter-spacing: .11em; }
   .mobile-home-welcome h2 { margin: 6px 0 3px; color: #111827; font-size: 1.65rem; }

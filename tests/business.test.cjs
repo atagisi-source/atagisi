@@ -6,7 +6,7 @@ const path = require('node:path');
 
 function app() {
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
-  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; globalThis.testApi = { db, getDb: () => db, save, resetEmpty, restoreReset, normalize, modelFields, modelDuplicate, balance, supplierBalance, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, undoPurchaseInvoice, recordSale, recordSaleBatch, recordQuickWorkOrder, appendInventoryConsumption, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeExpenseTotals, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, netProfitReport, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setQuery: value => { query = value; } };');
+  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; globalThis.testApi = { db, currentUser, dashboardView, getDb: () => db, save, resetEmpty, restoreReset, normalize, modelFields, modelDuplicate, balance, supplierBalance, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, recordPriceDifference, recordPriceDifferenceReceipt, reversePriceDifferenceReceipt, reversePriceDifference, priceDifferenceSettlement, currentItemGrossCost, currentSaleCost, supplierOpenDebts, undoPurchaseInvoice, recordSale, recordSaleBatch, recordQuickWorkOrder, appendInventoryConsumption, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeExpenseTotals, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, stockPlanning, suggestedSalePriceForMargin, findVartaStockModel, netProfitReport, appointmentCapacityState, activeServiceWorkOrders, appointmentDaySummary, appointmentMonthDates, setAppointmentCalendarDate, appointmentsView, setAppointmentDate: day => { appointmentSelectedDate = day; appointmentCalendarMonth = day.slice(0,7); }, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setQuery: value => { query = value; } };');
   assert.notEqual(instrumented, source);
   const values = new Map();
   const context = { document: { addEventListener: () => {} }, window: { isSecureContext: true, dispatchEvent: () => {}, addEventListener: () => {}, print: () => {} }, CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options?.detail; } }, InvoiceCore: require('../src/invoice-core.js'), localStorage: { getItem: key => values.get(key) ?? null, setItem: (key,value) => values.set(key,String(value)) }, confirm: () => true, prompt: () => 'Yanlış teslim', structuredClone, Intl, Date, Math, Number, String, Array, Object, JSON };
@@ -50,6 +50,58 @@ test('randevudan açılan hızlı iş emri müşteriyi randevudaki kayıtla sın
   const a=app();a.db.customers.push({id:'owner',name:'Randevu müşterisi'});a.db.appointments.push({id:'appointment-1',customerId:'owner',vehicleId:'',startAt:'2026-12-26T09:00'});
   assert.throws(()=>a.recordQuickWorkOrder({customerName:'Başka müşteri',module:'battery'},{appointmentId:'appointment-1',requestId:'appointment-quick'}),/Randevu başka bir müşteriye bağlı/);
   assert.equal(a.db.customers.length,1);assert.equal(a.db.workOrders.length,0);assert.equal(a.db.appointments[0].workOrderId,undefined);
+});
+
+test('aylık randevu takvimi Pazartesi başlangıçlı 42 hücre üretir ve iş emri kapanınca randevu saati boşa çıkar',()=>{
+  const a=app();
+  assert.equal(a.appointmentMonthDates('2026-12').length,42);
+  assert.equal(a.appointmentMonthDates('2026-12')[0],'2026-11-30');
+  a.db.appointments.push({id:'appointment-calendar',startAt:'2026-12-28T09:00',status:'İş emri açıldı',workOrderId:'order-calendar'});
+  a.db.workOrders.push({id:'order-calendar',date:'2026-12-28',stage:'in_progress'});
+  assert.equal(a.appointmentCapacityState(a.db.appointments[0]).state,'in-service');
+  assert.deepEqual({...a.appointmentDaySummary('2026-12-28'),appointments:undefined},{reserved:0,inService:1,released:0,active:1,appointments:undefined});
+  a.db.workOrders[0].stage='completed';
+  assert.equal(a.appointmentCapacityState(a.db.appointments[0]).state,'available');
+  assert.equal(a.appointmentCapacityState(a.db.appointments[0]).label,'İş emri kapandı · saat boş');
+  assert.equal(a.activeServiceWorkOrders().length,0);
+});
+
+test('iptal edilen ve satışa yönlendirilen randevular servis kapasitesini tutmaz',()=>{
+  const a=app();
+  assert.equal(a.appointmentCapacityState({status:'İptal'}).state,'available');
+  assert.equal(a.appointmentCapacityState({status:'Satışa yönlendirildi',capacityReleaseReason:'sale'}).state,'available');
+  a.db.workOrders.push({id:'open-1',stage:'received'},{id:'done-1',stage:'completed'},{id:'cancel-1',stage:'cancelled'});
+  assert.deepEqual([...a.activeServiceWorkOrders()].map(order=>order.id),['open-1']);
+});
+
+test('randevu ekranı aylık takvimi, seçili gün planını ve kapanınca boşalan saati gösterir',()=>{
+  const a=app();
+  assert.equal(a.setAppointmentCalendarDate('2027-01-03T10:30'),true);
+  assert.match(a.appointmentsView(),/Ocak 2027/);
+  assert.equal(a.setAppointmentCalendarDate('geçersiz'),false);
+  a.db.customers.push({id:'calendar-customer',name:'Takvim müşterisi'});
+  a.db.appointments.push({id:'calendar-appointment',customerId:'calendar-customer',customerName:'Takvim müşterisi',startAt:'2026-12-28T09:00',status:'İş emri açıldı',workOrderId:'calendar-order'});
+  a.db.workOrders.push({id:'calendar-order',number:'IS-2026-009',customerId:'calendar-customer',title:'Akü montajı',stage:'in_progress'});
+  a.setAppointmentDate('2026-12-28');
+  const active=a.appointmentsView();
+  assert.match(active,/appointment-calendar-grid/);assert.match(active,/Aralık 2026/);assert.match(active,/1 serviste/);assert.match(active,/Serviste · iş emri açık/);assert.match(active,/IS-2026-009/);
+  a.db.workOrders[0].stage='completed';
+  const closed=a.appointmentsView();
+  assert.match(closed,/İş emri kapandı · saat boş/);assert.match(closed,/1 saati serbest/);
+});
+
+test('fiyat farkı faturası özgün alış tutarını korur, satış maliyetini düzeltir ve tahsilatı nakitten ayırır',()=>{
+  const a=app(),db=a.getDb();db.suppliers.push({id:'karat',name:'KARAT Güç Sistemleri'});db.models.push({id:'E11',brand:'VARTA',code:'E11',name:'E11'});
+  const invoice={id:'purchase-diff',supplierId:'karat',invoiceNo:'DKE2026000005004',date:'2026-12-24',payment:'paid',totals:{gross:72000,discount:0,net:60000,vat:12000,total:72000},itemIds:['paid-e11','free-e11'],lines:[{modelId:'E11',quantity:1,net:60000,vat:12000,discountRate:0,serials:['E11-PAID']},{modelId:'E11',quantity:1,net:0,vat:0,discountRate:100,serials:['E11-FREE']}],priceDifferences:[]};
+  db.purchaseInvoices.push(invoice);db.items.push({id:'paid-e11',serial:'E11-PAID',modelId:'E11',purchaseInvoiceId:invoice.id,supplierId:'karat',purchasePayment:'paid',purchaseDate:invoice.date,status:'sold',costPrice:720,invoiceCostNet:600,weightedAverageCostNet:300,purchaseVatRate:20},{id:'free-e11',serial:'E11-FREE',modelId:'E11',purchaseInvoiceId:invoice.id,supplierId:'karat',purchasePayment:'paid',purchaseDate:invoice.date,status:'stock',freeOfCharge:true,costPrice:0,invoiceCostNet:0,managementCostNet:300,weightedAverageCostNet:300,purchaseVatRate:20});
+  db.sales.push({id:'sale-e11',itemId:'paid-e11',date:'2026-12-25',customerId:'customer-1',price:900,vatRate:20,costSnapshot:720,invoiceCostSnapshot:600,weightedAverageCostSnapshot:300,managementCostSnapshot:300,purchaseVatRateSnapshot:20});
+  const result=a.recordPriceDifference({invoiceId:invoice.id,invoiceNo:'REH2026000000023',date:'2026-12-26',netAmount:'100.00',vatRate:'20'}),saved=a.getDb(),sale=saved.sales[0],priceInvoice=saved.purchaseInvoices[0];
+  assert.equal(result.totalAmount,120);assert.equal(priceInvoice.totals.total,72000);assert.equal(priceInvoice.priceDifferences[0].netAmount,100);assert.equal(saved.supplierCredits[0].amount,120);
+  assert.equal(a.currentSaleCost(sale,'costSnapshot',0),600);assert.equal(a.currentSaleCost(sale,'invoiceCostSnapshot',0),500);assert.equal(a.currentSaleCost(sale,'weightedAverageCostSnapshot',0),250);assert.equal(a.currentItemGrossCost(saved.items[0]),600);assert.equal(a.netProfitReport().rows[0].managementCost,250);
+  assert.equal(a.supplierBalance('karat'),-120);assert.equal(a.priceDifferenceSettlement(priceInvoice.priceDifferences[0]).open,120);
+  a.recordPriceDifferenceReceipt(priceInvoice.priceDifferences[0].id,{amount:'40.00',date:'2026-12-27',method:'transfer'});
+  assert.equal(a.supplierBalance('karat'),-80);assert.equal(a.getDb().cashMovements.length,0);assert.equal(a.getDb().purchaseInvoices[0].priceDifferences[0].receivedAmount,40);
+  a.reversePriceDifferenceReceipt(priceInvoice.priceDifferences[0].id,a.getDb().purchaseInvoices[0].priceDifferences[0].receipts[0].id);assert.equal(a.supplierBalance('karat'),-120);a.reversePriceDifference(priceInvoice.priceDifferences[0].id);assert.equal(a.supplierBalance('karat'),0);assert.equal(a.currentSaleCost(a.getDb().sales[0],'weightedAverageCostSnapshot',0),300);
 });
 
 test('iş emri ürünleri tamamlanırken stoktan bir kez düşer ve maliyet anlık görüntüsü saklanır',()=>{
@@ -374,4 +426,31 @@ test('toplu satış fiyat veya stok doğrulamasında kayıtların hiçbirini kı
   a.getDb().items[1].status='sold';
   assert.throws(()=>a.recordSaleBatch(saleFields(),'m',[{itemId:'i',priceInput:'5000'},{itemId:'i2',priceInput:'5000'}]),/satılabilir stokta değil/);
   assert.equal(a.db.sales.length,0);assert.equal(a.db.items[0].status,'stock');
+});
+
+test('stok önerisi satış hızını, eldeki stoğu, açık siparişi ve yaşlanan stoğu birlikte hesaplar',()=>{
+  const a=app();a.db.models=[{id:'m',code:'A8',reorderLevel:5,replenishmentLeadDays:30,replenishmentSafetyDays:15}];
+  a.db.items=[{id:'old',modelId:'m',status:'stock',purchaseDate:'2026-08-01'},{id:'fresh',modelId:'m',status:'stock',purchaseDate:'2026-12-01'},{id:'sold1',modelId:'m',status:'sold'},{id:'sold2',modelId:'m',status:'sold'},{id:'sold3',modelId:'m',status:'sold'},{id:'sold4',modelId:'m',status:'sold'}];
+  a.db.sales=[{id:'s1',itemId:'sold1',date:'2026-12-29'},{id:'s2',itemId:'sold2',date:'2026-12-05'},{id:'s3',itemId:'sold3',date:'2026-11-15'},{id:'s4',itemId:'sold4',date:'2026-10-20'}];
+  a.db.returns=[{saleId:'s4'}];a.db.pendingPurchases=[{modelId:'m',quantity:3,receivedItemIds:['received'],status:'pending'}];
+  assert.deepEqual(JSON.parse(JSON.stringify(a.stockPlanning('m','2026-12-30'))),{modelId:'m',onHand:2,pending:2,aged:1,sales30:2,sales60:3,sales90:3,leadDays:30,safetyDays:15,target:5,suggested:1});
+  a.db.models[0].replenishmentLeadDays=0;a.db.models[0].replenishmentSafetyDays=0;assert.equal(a.stockPlanning('m','2026-12-30').leadDays,0);assert.equal(a.stockPlanning('m','2026-12-30').safetyDays,0);
+});
+
+test('hedef marj teklifi KDV ve iskonto öncesi fiyatı hesaplar, geçersiz oranı reddeder',()=>{
+  const a=app(),quote=a.suggestedSalePriceForMargin(100,20,10,20);assert.ok(Math.abs(quote.listNet-138.8888888889)<1e-8);assert.ok(Math.abs(quote.listGross-166.6666666667)<1e-8);assert.equal(quote.saleNet,125);assert.equal(quote.profit,25);assert.equal(a.suggestedSalePriceForMargin(100,20,0,100),null);assert.equal(a.suggestedSalePriceForMargin(null,20,0,20),null);
+});
+
+test('Varta katalog eşleştirmesi başka markanın aynı N70 kodunu veya ETN değerini almaz',()=>{
+  const a=app();a.db.models=[{id:'other',brand:'Yiğit',code:'N70',vartaEtn:'570500076'},{id:'varta',brand:'VARTA',code:'N70',vartaEtn:'570500076'}];
+  assert.equal(a.findVartaStockModel({etn:'570500076',code:'N70'})?.id,'varta');
+  a.db.models=[{id:'other',brand:'Yiğit',code:'N70',vartaEtn:'570500076'}];assert.equal(a.findVartaStockModel({etn:'570500076',code:'N70'}),undefined);
+});
+
+test('ana ekran finans ve stok detaylarını yalnız ilgili görüntüleme izni olan personele gösterir',()=>{
+  const a=app();a.currentUser.role='viewer';a.currentUser.permissions=Object.fromEntries(['cash.view','customers.view','suppliers.view','inventory.view','scrap.view','workorders.view','appointments.view','warranty.view','reports.view'].map(key=>[key,false]));
+  const html=a.dashboardView();
+  assert.match(html,/Finans özeti için size verilmiş görüntüleme izni yok/);
+  for(const label of ['Kasa / banka bakiyesi','Müşterilerden alacak','Tedarikçilere borç','Stoktaki akü maliyeti','Şahsi ödeme carilerine borç','Tahmini hurda geliri'])assert.equal(html.includes(label),false,label);
+  assert.equal(html.includes('Açık iş emri'),false);
 });

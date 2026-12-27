@@ -22,6 +22,40 @@ test('seri tekrarı, fatura tekrarı ve yanlış toplam işlenmez',()=>{
   ({data,state}=setup());data.lines[1].serials=[data.lines[0].serials[0]];assert.throws(()=>invoice.prepare(data,state),/seri numarası/);
   ({data,state}=setup());data.lines.at(-1).discount=0;assert.throws(()=>invoice.prepare(data,state),/iskonto/);
 });
+
+function priceDifferenceSetup() {
+  const lines=[
+    {modelId:'D24',quantity:10,net:3670000,vat:734000,serials:Array.from({length:10},(_,i)=>`D24-${i}`),discountRate:20},
+    {modelId:'E11',quantity:4,net:1960000,vat:392000,serials:Array.from({length:4},(_,i)=>`E11-P-${i}`),discountRate:20},
+    {modelId:'E11',quantity:3,net:0,vat:0,serials:Array.from({length:3},(_,i)=>`E11-F-${i}`),discountRate:100},
+    {modelId:'N70',quantity:2,net:1400000,vat:280000,serials:Array.from({length:2},(_,i)=>`N70-${i}`),discountRate:20},
+    {modelId:'A5',quantity:1,net:1068901,vat:213780,serials:['A5-0'],discountRate:20}
+  ];
+  const invoice={id:'purchase-1',supplierId:'karat',invoiceNo:'DKE2026000005004',date:'2026-12-24',totals:{gross:11985416,discount:3886515,net:8098901,vat:1619780,total:9718681},itemIds:lines.flatMap(line=>line.serials.map(serial=>`id-${serial}`)),lines};
+  const items=lines.flatMap(line=>line.serials.map((serial,index)=>({id:`id-${serial}`,serial,modelId:line.modelId,purchaseInvoiceId:invoice.id,status:'stock',supplierId:'karat',freeOfCharge:line.discountRate===100,costPrice:line.quantity?line.net/line.quantity/100*1.2:0,invoiceCostNet:line.quantity?line.net/line.quantity/100:0,weightedAverageCostNet:line.quantity?line.net/line.quantity/100:0,purchaseVatRate:20})));
+  return {invoice,items,state:{suppliers:[{id:'karat',name:'Karat Güç Sistemleri'}],purchaseInvoices:[invoice],items}};
+}
+test('fiyat farkı örneği tam kuruşta maliyet ve KDV alacağını ayrı hesaplar',()=>{
+  const {state,invoice}=priceDifferenceSetup(),result=invoiceCore().preparePriceDifference({invoiceId:invoice.id,invoiceNo:'REH2026000000023',date:'2026-12-25',netAmount:'4049.84',vatRate:'20'},state);
+  assert.equal(result.netCents,404984);assert.equal(result.vatCents,80997);assert.equal(result.totalCents,485981);
+  assert.equal(invoice.totals.net-result.netCents,7693917);
+  assert.equal(result.lineAllocations.reduce((sum,row)=>sum+Math.round(row.netReduction*100),0),404984);
+  assert.equal(result.modelAllocations.reduce((sum,row)=>sum+Math.round(row.netReduction*100),0),404984);
+  assert.equal(result.modelAllocations.find(row=>row.modelId==='E11').quantity,7);
+  assert.equal(result.itemChanges.filter(row=>row.modelId==='E11').length,7);
+});
+test('fiyat farkı başka tedarikçi faturasıyla bağlanamaz, tekrarlanamaz veya maliyeti aşamaz',()=>{
+  const {state,invoice}=priceDifferenceSetup(),base={invoiceId:invoice.id,invoiceNo:'REH2026000000023',date:'2026-12-25',netAmount:'4049.84',vatRate:'20'};
+  assert.throws(()=>invoiceCore().preparePriceDifference({...base,supplierId:'other'},state),/aynı tedarikçiye/);
+  invoice.priceDifferences=[{supplierId:'karat',invoiceNo:base.invoiceNo,netAmount:1,status:'active'}];assert.throws(()=>invoiceCore().preparePriceDifference(base,state),/daha önce/);
+  invoice.priceDifferences=[];assert.throws(()=>invoiceCore().preparePriceDifference({...base,netAmount:'80989.02'},state),/aşamaz/);
+});
+test('model maliyetleri ekranda yuvarlanırken son model toplamı faturanın kuruşuna dengelenir',()=>{
+  const result=invoice.balanceRoundedModelTotals([{modelId:'D24',quantity:10,unitCost:3482.69},{modelId:'E11',quantity:7,unitCost:2540.56},{modelId:'N70',quantity:2,unitCost:6192.98},{modelId:'A5',quantity:1,unitCost:11942.43}],7693917);
+  assert.equal(result.reduce((sum,row)=>sum+row.displayTotalCents,0),7693917);assert.equal(result.at(-1).balanceCents,-4);assert.equal(result.at(-1).displayTotalCents,1194239);
+});
+
+function invoiceCore() { return invoice; }
 test('faturadan okunan satırlar kullanıcı doğrulaması için taslağa çıkarılır',()=>{
   const blocks=[{page:0,x:0.1,y:0.8,text:'A7 Varta 12V70Ah AGM 1 Adet 12.945,83 TL %21,15 2.738,04 TL %20,00 2.041,56 TL 12.945,83 TL'},{page:0,x:0.1,y:0.7,text:'N70 Varta 12V70Ah EFB 3 Adet 7.854,17 TL %100,00 23.562,50 TL %20,00 0,00 TL 23.562,50 TL'},{page:0,x:0.1,y:0.3,text:'Mal Hizmet Toplam Tutarı 150.145,83 TL'},{page:0,x:0.1,y:0.25,text:'Ödenecek Tutar 118.017,58 TL'}];
   const draft=invoice.parseOCR(blocks,[{id:'a',code:'A7'},{id:'n',code:'N70'}]);assert.equal(draft.lines.length,2);assert.equal(draft.lines[1].discountRate,100);assert.equal(draft.lines[1].gross,23562.50);assert.equal(draft.expected.gross,150145.83);assert.equal(draft.expected.total,118017.58);assert.equal(draft.lines[0].serials.length,0);

@@ -6,6 +6,14 @@
   const app = window.rehberAppApi;
   const state = { client: null, session: null, revision: null, active: false, blocked: false, queue: Promise.resolve(), timer: null, poll: null, row: null, seenSession: '', loadingFor: '', inviteActivation: null, syncedHash: null };
   const pendingInviteKey = 'rehberOtoTakip.pendingEmployeeInviteCode';
+  const inviteHashKey = 'rehber-personel-daveti';
+  try {
+    const inviteHash = new URLSearchParams(window.location.hash.replace(/^#/, '')).get(inviteHashKey);
+    if (inviteHash && /^[0-9a-f-]{36}$/i.test(inviteHash)) {
+      localStorage.setItem(pendingInviteKey, inviteHash);
+      history.replaceState(null, '', `${location.pathname}${location.search}`);
+    }
+  } catch {}
   const cloudBackupPrefix = 'rehberOtoAkuTakip.cloudBackup.';
   const cloudManagedKey = 'rehberOtoAkuTakip.cloudManaged';
   const syncedSnapshotKey = 'rehberOtoAkuTakip.cloudSyncedSnapshotHash';
@@ -162,8 +170,10 @@
       return;
     }
     const dismiss = required ? '' : '<button type="button" class="btn outline" data-cloud-close>Kapat</button>';
+    const linkedInvite=localStorage.getItem(pendingInviteKey)||'';
+    const inviteCodeField=linkedInvite?`<input type="hidden" name="inviteCode" value="${esc(linkedInvite)}">`:`<div class="field"><label for="cloud-register-code">Eski davet kodu</label><input id="cloud-register-code" name="inviteCode" autocomplete="off" autocapitalize="characters" required></div>`;
     const connectionNote=message?`<p class="form-note" role="status">${esc(message.includes('E-posta')||message.includes('parola')||message.includes('davet')?message:'Giriş işlemi tamamlanamadı. Bilgilerinizi ve bağlantınızı kontrol edip yeniden deneyin.')}</p>`:'';
-    const root = modal('Oturum aç', `<div class="auth-brand"><span class="auth-brand-mark" aria-hidden="true">R</span><div><strong>Rehber Oto Teknoloji</strong><span>İşletme Yönetim Sistemi</span></div></div><p class="auth-intro">İşletme kayıtlarınıza erişmek için hesabınızla giriş yapın.</p>${connectionNote}<form id="cloud-login-form"><div class="field"><label for="cloud-login-email">E-posta</label><input id="cloud-login-email" type="email" name="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required></div><div class="field"><label for="cloud-login-password">Parola</label><div class="auth-password-control"><input id="cloud-login-password" type="password" name="password" autocomplete="current-password" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-login-password" aria-label="Parolayı göster" aria-pressed="false">Göster</button></div></div><button type="button" class="auth-link auth-reset-link" id="cloud-reset-password">Parolamı unuttum</button><div class="form-actions">${dismiss}<button type="submit" class="btn primary">Giriş yap</button></div></form><div class="auth-register-prompt"><span>Personel davetiniz mi var?</span><button type="button" class="auth-link" id="cloud-show-register">Davet koduyla hesap aç</button></div><form id="cloud-register-form" hidden><div class="auth-register-heading"><strong>Personel hesabı oluştur</strong><button type="button" class="auth-link" id="cloud-back-to-login">Girişe dön</button></div><p class="form-note">Yöneticinizin verdiği davet kodunu ve davet edilen e-posta adresini kullanın.</p><div class="field"><label for="cloud-register-name">Ad soyad</label><input id="cloud-register-name" name="displayName" maxlength="120" autocomplete="name" required></div><div class="field"><label for="cloud-register-email">Davet e-postası</label><input id="cloud-register-email" type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" required></div><div class="field"><label for="cloud-register-code">Davet kodu</label><input id="cloud-register-code" name="inviteCode" autocomplete="off" autocapitalize="characters" required></div><div class="field"><label for="cloud-register-password">Parola</label><div class="auth-password-control"><input id="cloud-register-password" type="password" name="password" autocomplete="new-password" minlength="8" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-register-password" aria-label="Parolayı göster" aria-pressed="false">Göster</button></div><small>En az 8 karakter</small></div><div class="form-actions"><button type="submit" class="btn primary">Personel hesabı oluştur</button></div></form>`, { locked: required });
+    const root = modal('Oturum aç', `<div class="auth-brand"><span class="auth-brand-mark" aria-hidden="true">R</span><div><strong>Rehber Oto Teknoloji</strong><span>İşletme Yönetim Sistemi</span></div></div><p class="auth-intro">İşletme kayıtlarınıza erişmek için hesabınızla giriş yapın.</p>${connectionNote}<form id="cloud-login-form"><div class="field"><label for="cloud-login-email">E-posta</label><input id="cloud-login-email" type="email" name="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required></div><div class="field"><label for="cloud-login-password">Parola</label><div class="auth-password-control"><input id="cloud-login-password" type="password" name="password" autocomplete="current-password" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-login-password" aria-label="Parolayı göster" aria-pressed="false">Göster</button></div></div><button type="button" class="auth-link auth-reset-link" id="cloud-reset-password">Parolamı unuttum</button><div class="form-actions">${dismiss}<button type="submit" class="btn primary">Giriş yap</button></div></form><div class="auth-register-prompt"><span>${linkedInvite?'Yönetici davet bağlantısı bulundu.':'Personel davetiniz mi var?'}</span><button type="button" class="auth-link" id="cloud-show-register">${linkedInvite?'Hesabı etkinleştir':'Davet bağlantısı ile hesap aç'}</button></div><form id="cloud-register-form" hidden><div class="auth-register-heading"><strong>Personel hesabını etkinleştir</strong><button type="button" class="auth-link" id="cloud-back-to-login">Girişe dön</button></div><p class="form-note">Davet edilen e-posta adresini girip kendi parolanızı belirleyin. Bağlantı tek kullanımlıktır.</p><div class="field"><label for="cloud-register-email">Davet e-postası</label><input id="cloud-register-email" type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" required></div>${inviteCodeField}<div class="field"><label for="cloud-register-password">Yeni parola</label><div class="auth-password-control"><input id="cloud-register-password" type="password" name="password" autocomplete="new-password" minlength="8" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-register-password" aria-label="Parolayı göster" aria-pressed="false">Göster</button></div><small>En az 8 karakter</small></div><div class="field"><label for="cloud-register-confirm">Yeni parola tekrar</label><input id="cloud-register-confirm" type="password" name="confirmPassword" autocomplete="new-password" minlength="8" required></div><div class="form-actions"><button type="submit" class="btn primary">Hesabı etkinleştir</button></div></form>`, { locked: required });
     bindPasswordToggle(root);
     const loginForm=root.querySelector('#cloud-login-form');
     root.querySelector('#cloud-show-register').addEventListener('click',()=>{loginForm.hidden=true;root.querySelector('.auth-register-prompt').hidden=true;root.querySelector('#cloud-register-form').hidden=false;root.querySelector('#cloud-register-name').focus();});
@@ -186,10 +196,11 @@
         button.disabled=false;button.textContent='Giriş yap';authFeedback(loginForm,friendlyAuthError(error),'error');
       }
     });
+    if(linkedInvite){loginForm.hidden=true;root.querySelector('.auth-register-prompt').hidden=true;root.querySelector('#cloud-register-form').hidden=false;}
     root.querySelector('#cloud-register-form').addEventListener('submit', async event => {
-      event.preventDefault();const registerForm=event.currentTarget,form=new FormData(registerForm),code=String(form.get('inviteCode')).trim(),button=registerForm.querySelector('button[type="submit"]');registerForm.querySelector('.auth-feedback')?.remove();button.disabled=true;button.textContent='Hesap oluşturuluyor…';localStorage.setItem(pendingInviteKey,code);
+      event.preventDefault();const registerForm=event.currentTarget,form=new FormData(registerForm),code=String(form.get('inviteCode')||'').trim(),password=String(form.get('password')),confirmPassword=String(form.get('confirmPassword')),button=registerForm.querySelector('button[type="submit"]');registerForm.querySelector('.auth-feedback')?.remove();if(password!==confirmPassword){authFeedback(registerForm,'Parolalar eşleşmiyor. İki alanı aynı girin.','error');return;}button.disabled=true;button.textContent='Hesap oluşturuluyor…';localStorage.setItem(pendingInviteKey,code);
       try {
-        const { data, error } = await state.client.auth.signUp({email:String(form.get('email')).trim(),password:String(form.get('password')),options:{data:{full_name:String(form.get('displayName')).trim()}}});
+        const { data, error } = await state.client.auth.signUp({email:String(form.get('email')).trim(),password});
         if(error)throw error;
         if(data.session){try{await acceptPendingInvite(data.session);}catch(acceptError){authFeedback(registerForm,'Hesap açıldı ancak davet etkinleştirilemedi. Kodu kontrol edin veya yöneticinizden yeni davet isteyin.','error');}await handleSession(data.session);}
         if(data.session&&state.row)closeModal();else{button.disabled=false;button.textContent='Personel hesabı oluştur';authFeedback(registerForm,data.session?'Hesap açıldı. Davet etkinleştirme durumu kontrol ediliyor.':'Hesap açıldı. E-posta doğrulama bağlantısı geldiyse açın; ardından bu ekranda giriş yapın.');}
@@ -210,7 +221,7 @@
 
   function openInviteActivation() {
     if (!state.session?.user) return openLogin('Önce personel hesabıyla giriş yapın.');
-    const root = modal('Personel davetini etkinleştir', `<p class="form-note">Yöneticinizin verdiği kodu ve davetin gönderildiği e-posta hesabını kullanın. Kod tek kullanımlıdır.</p><form id="cloud-activate-invite-form"><div class="field"><label>Davet kodu</label><input name="inviteCode" value="${esc(localStorage.getItem(pendingInviteKey) || '')}" required autocomplete="off"></div><div class="form-actions"><button type="button" class="btn outline" data-cloud-close>Kapat</button><button type="submit" class="btn primary">Davetimi etkinleştir</button></div></form>`);
+    const root = modal('Personel davetini etkinleştir', `<p class="form-note">Tek kullanımlık davet bağlantısı hesabınızı otomatik etkinleştirir. Eski bir kodla davet aldıysanız aşağıya girebilirsiniz.</p><form id="cloud-activate-invite-form"><div class="field"><label>Eski davet kodu</label><input name="inviteCode" value="${esc(localStorage.getItem(pendingInviteKey) || '')}" required autocomplete="off"></div><div class="form-actions"><button type="button" class="btn outline" data-cloud-close>Kapat</button><button type="submit" class="btn primary">Davetimi etkinleştir</button></div></form>`);
     root.querySelector('#cloud-activate-invite-form').addEventListener('submit', async event => {
       event.preventDefault();
       const code = String(new FormData(event.currentTarget).get('inviteCode')).trim();
@@ -612,10 +623,12 @@
   window.rehberCloudApi = {
     ready: () => Boolean(state.session?.user && state.row?.member_role === 'admin'),
     listEmployees: async () => staffRpc('list_rehber_employees'),
-    createInvite: async (displayName, email, role) => {
-      const rows = await staffRpc('create_rehber_employee_invite', { p_display_name: displayName, p_email: email, p_role: role });
+    listAppointmentStaff: async () => staffRpc('list_rehber_appointment_staff'),
+    createInvite: async (displayName, email, phone, permissions) => {
+      const rows = await staffRpc('create_rehber_employee_invite', { p_display_name: displayName, p_email: email, p_phone: phone, p_role: 'custom', p_permissions: permissions });
       return Array.isArray(rows) ? rows[0] : rows;
     },
+    updateProfile: (userId, displayName, phone) => staffRpc('update_rehber_employee_profile', { p_user_id: userId, p_display_name: displayName, p_phone: phone }),
     updateRole: (userId, role) => staffRpc('update_rehber_employee_role', { p_user_id: userId, p_role: role }),
     updatePermissions: (userId, permissions) => staffRpc('update_rehber_employee_permissions', { p_user_id: userId, p_permissions: permissions }),
     updateInvitePermissions: (inviteId, permissions) => staffRpc('update_rehber_invite_permissions', { p_invite_id: inviteId, p_permissions: permissions }),

@@ -98,6 +98,42 @@ test('ileri migration kişisel finansı cash iznine bağlar ve seri satış yar�
   assert.match(migration, /v_sale_count<>1/);
   assert.match(migration, /rehber_workspace_sale_invariants/);
   assert.match(migration, /Duplicate|23505/);
+  assert.match(migration, /Satışın seri numarası değiştirilemez/);
+  assert.match(migration, /Satış geri alındığında seri stoğa dönerken satış kaydı da aynı işlemde kaldırılmalı/);
+  assert.match(migration, /salePaymentAmount/);
+  assert.match(migration, /cashMovements/);
+  assert.match(migration, /scrapMode/);
+  assert.match(migration, /operationType/);
+  assert.match(migration, /inventoryMovements/);
+});
+
+test('personel veri görünümü izinlerle kısıtlanır ve yeni bilinmeyen alanlar varsayılan olarak gizlenir', () => {
+  const migration = fs.readFileSync(path.join(root, 'supabase/migrations/20261228_permissions_and_sale_invariants.sql'), 'utf8');
+  assert.match(migration, /'partnerAccounts','partnerExpenses','partnerPayments'/);
+  assert.match(migration, /'marketReports'/);
+  assert.match(migration, /v_known_fields text\[\]/);
+  assert.match(migration, /if not \(v_key = any\(v_known_fields\)\) then v_state:=v_state-v_key/);
+  assert.match(migration, /if not coalesce\(\(p_permissions->>'cash\.view'\)::boolean,false\)/);
+  assert.match(migration, /if not coalesce\(\(p_permissions->>'reports\.view'\)::boolean,false\)/);
+});
+
+test('bulut RPC oluşturma, düzenleme, silme ve geri alma izinlerini işlem türüne göre denetler', () => {
+  const migration = fs.readFileSync(path.join(root, 'supabase/migrations/202612290003_server_operation_permissions.sql'), 'utf8');
+  const saveStart = migration.indexOf('create or replace function public.save_rehber_workspace_state');
+  const saveEnd = migration.indexOf('\nrevoke all on function public.rehber_can_write_operation', saveStart);
+  const saveRpc = migration.slice(saveStart, saveEnd);
+  assert.match(migration, /p_permissions->\(p_module\|\|'.'\|\|p_operation\)/);
+  assert.match(migration, /rehber_collection_operation_allowed\(p_key,'edit'/);
+  assert.match(migration, /v_operation:='delete'/);
+  assert.match(migration, /rehber_collection_operation_allowed\(p_key,'undo'/);
+  assert.match(migration, /rehber_new_reversal_authorized/);
+  assert.match(migration, /rehber_merge_hidden_collection/);
+  assert.match(migration, /Geri alma kaydı mevcut bir işlem ve geri alma izniyle eşleşmiyor/);
+  assert.match(saveRpc, /rehber_workspace_collection_authorized/);
+  assert.doesNotMatch(saveRpc, /v_permissions->\(v_module\|\|'.manage'\)/);
+  assert.match(saveRpc, /Kayıtlar değiştirilmedi/);
+  assert.match(migration, /inventory','undo'/);
+  assert.match(migration, /workorders','undo'/);
 });
 
 test('bulut eşitleme durumu son başarı/başarısızlık ve bekleyen değişiklik bilgisini saklar', () => {
@@ -105,4 +141,34 @@ test('bulut eşitleme durumu son başarı/başarısızlık ve bekleyen değişik
   const app = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
   assert.match(cloud, /lastSuccessfulAt/);assert.match(cloud, /lastFailedAt/);assert.match(cloud, /localChangesPending/);assert.match(cloud, /remoteUpdatesPending/);
   assert.match(app, /Son başarılı eşitleme/);assert.match(app, /Son başarısız eşitleme/);assert.match(app, /bağımsız günlük veritabanı yedeği anlamına gelmez/);
+});
+
+test('masaüstü ve mobil gezinti ile boş tablo düzenleri responsive kalır', () => {
+  const styles = fs.readFileSync(path.join(root, 'src/styles.css'), 'utf8');
+  const app = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
+  assert.match(styles, /\.mobile-tabbar\s*\{\s*display:\s*none\s*;/);
+  assert.match(styles, /@media\s*\(max-width:\s*980px\)[\s\S]*?\.mobile-tabbar\s*\{[\s\S]*?display:\s*grid/);
+  assert.match(styles, /@media\s*\(max-width:\s*620px\)[\s\S]*?table:has\(> tbody > tr:only-child > td\[colspan\]\)[\s\S]*?min-width:\s*0/);
+  assert.match(styles, /table:has\(> tbody > tr:only-child > td\[colspan\]\) > thead\s*\{\s*display:\s*none/);
+  assert.match(styles, /tbody > tr > td\[colspan\]\s*\{[\s\S]*?overflow-wrap:\s*anywhere/);
+  assert.match(styles, /@media\s*\(max-width:\s*760px\)[\s\S]*?\.topbar\s*\{\s*display:\s*grid/);
+  assert.match(app, /appointment-calendar-grid/);
+  assert.match(app, /appointment-month-prev/);
+  assert.match(app, /appointment-new-on-day/);
+  assert.match(app, /setAppointmentCalendarDate\(record\.startAt\)/);
+  assert.match(app, /İş emri kapandı · saat boş/);
+  assert.match(styles, /\.appointment-calendar-grid\s*\{[\s\S]*?repeat\(7/);
+  assert.match(styles, /@media\s*\(max-width:\s*760px\)[\s\S]*?\.appointment-calendar-day/);
+  assert.match(styles, /\.appointment-agenda-card\s*\{[\s\S]*?grid-template-columns/);
+  assert.match(app, /Müşteri kabulü/);
+  assert.match(app, /Müşteri gelişini onaylar; henüz cari kartı oluşturmaz/);
+  assert.match(app, /Servis · iş emri aç/);
+  assert.match(app, /Satış · cari aç/);
+  assert.match(app, /openSale\(undefined,false,appointment\.customerId,appointment\.id\)/);
+  assert.match(app, /capacityReleaseReason='sale'/);
+  const acceptanceStart = app.indexOf('function markAppointmentArrived(');
+  const acceptanceEnd = app.indexOf('\n  function openAppointment', acceptanceStart);
+  const acceptance = app.slice(acceptanceStart, acceptanceEnd);
+  assert.match(acceptance, /appointment\.status='Kabul edildi'/);
+  assert.doesNotMatch(acceptance, /linkArrivedAppointmentCustomer|appointmentWhatsAppChoices/);
 });

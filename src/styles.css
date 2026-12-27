@@ -39,7 +39,8 @@
 .appointment-agenda-card { display: grid; grid-template-columns: minmax(145px, .7fr) minmax(0, 1.5fr) minmax(180px, 1fr); align-items: center; gap: 14px; padding: 13px; border: 1px solid var(--line, #dce5ee); border-radius: 12px; background: #fff; }
 .appointment-agenda-time, .appointment-agenda-info { display: grid; min-width: 0; gap: 5px; }
 .appointment-agenda-time > strong { font-size: 1.1rem; }
-.appointment-capacity-state { justify-self: start; padding: 4px 8px; border-radius: 999px; font-size: .72rem; font-weight: 700; }
+.appointment-capacity-state, .appointment-status-badge { display: inline-flex; width: fit-content; max-width: 100%; align-items: center; justify-self: start; padding: 5px 9px; border-radius: 999px; font-size: .74rem; font-weight: 700; line-height: 1.25; }
+.appointment-status-badge { border: 1px solid transparent; }
 .appointment-agenda-info > span, .appointment-agenda-info > small { color: var(--muted); overflow-wrap: anywhere; }
 .appointment-agenda-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
 .appointment-empty-day { margin: 0; padding: 8px 2px; }

@@ -151,6 +151,11 @@
     if(/network|fetch|timeout|failed to connect|load failed/.test(message))return 'Bağlantı kurulamadı. İnternetinizi kontrol edip yeniden deneyin.';
     return mode==='register'?'Hesap oluşturulamadı. E-posta ve davet bilgilerini kontrol edin.':'Giriş yapılamadı. Bilgileri kontrol edip yeniden deneyin.';
   }
+  function authEmailRedirectUrl() {
+    const current = new URL(window.location.href);
+    if (current.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(current.hostname)) return `${current.origin}/`;
+    return 'https://rehber-oto-aku-takip.onrender.com/';
+  }
   function authFeedback(form, message, kind = 'status') {
     form.querySelector('.auth-feedback')?.remove();
     const feedback=document.createElement('p');feedback.className=`form-note auth-feedback ${kind==='error'?'danger-text':''}`;feedback.setAttribute('role',kind==='error'?'alert':'status');feedback.textContent=message;form.append(feedback);return feedback;
@@ -201,7 +206,7 @@
       const button=event.currentTarget,email=String(root.querySelector('#cloud-login-email').value||'').trim(),field=root.querySelector('#cloud-login-email');
       if(!email){field.focus();field.setCustomValidity('Parola yenileme bağlantısını göndermek için e-posta adresinizi girin.');field.reportValidity();field.addEventListener('input',()=>field.setCustomValidity(''),{once:true});return;}
       button.disabled=true;button.textContent='Gönderiliyor…';
-      try {const {error}=await state.client.auth.resetPasswordForEmail(email);if(error)throw error;authFeedback(loginForm,'Hesabınız varsa parola yenileme bağlantısı e-posta adresinize gönderildi. Gelen kutunuzu kontrol edin.');}
+      try {const {error}=await state.client.auth.resetPasswordForEmail(email,{redirectTo:authEmailRedirectUrl()});if(error)throw error;authFeedback(loginForm,'Hesabınız varsa parola yenileme bağlantısı e-posta adresinize gönderildi. Gelen kutunuzu kontrol edin.');}
       catch(error){authFeedback(loginForm,friendlyAuthError(error),'error');}
       finally{button.disabled=false;button.textContent='Parolamı unuttum';}
     });
@@ -222,7 +227,7 @@
       if(password!==confirmPassword){updateInvitePasswordHints();authFeedback(registerForm,'Parolalar eşleşmiyor. İki alanı aynı girin.','error');registerConfirm.focus();return;}
       updateInvitePasswordHints();button.disabled=true;button.textContent='Hesap oluşturuluyor…';localStorage.setItem(pendingInviteKey,code);
       try {
-        const { data, error } = await state.client.auth.signUp({email:String(form.get('email')).trim(),password});
+        const { data, error } = await state.client.auth.signUp({email:String(form.get('email')).trim(),password,options:{emailRedirectTo:authEmailRedirectUrl()}});
         if(error)throw error;
         if(data.session){try{await acceptPendingInvite(data.session);}catch(acceptError){authFeedback(registerForm,'Hesap açıldı ancak davet etkinleştirilemedi. Kodu kontrol edin veya yöneticinizden yeni davet isteyin.','error');}await handleSession(data.session);}
         if(data.session&&state.row)closeModal();else{button.disabled=true;button.textContent=data.session?'Davet doğrulanıyor…':'E-posta onayı bekleniyor';authFeedback(registerForm,data.session?'Hesap açıldı; davet kabulü doğrulanıyor. Bu düğmeye tekrar basmayın.':'Hesap oluşturuldu; davet henüz kabul edilmedi. E-posta doğrulama bağlantısı geldiyse açın. Sonra “Girişe dön” düğmesine basıp davet edilen e-posta ve yeni parolanızla giriş yapın. Aktivasyonu tekrar göndermeyin.');}

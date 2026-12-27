@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'rehber-oto-shell-';
-const CACHE_NAME = 'rehber-oto-shell-v62';
+const CACHE_NAME = 'rehber-oto-shell-v63';
 const SHELL_FILES = [
   '/',
   '/index.html',
@@ -16,7 +16,7 @@ const SHELL_FILES = [
   '/src/barcode-camera.bundle.js?v=2',
   '/src/varta-catalog.js?v=1',
   '/src/app.js?v=82',
-  '/src/cloud-sync.js?v=19'
+  '/src/cloud-sync.js?v=20'
 ];
 
 self.addEventListener('install', event => {

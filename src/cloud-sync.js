@@ -159,10 +159,12 @@
   function friendlyAuthError(error, mode = 'login') {
     const message=String(error?.message||'').toLocaleLowerCase('en-US');
     const code=String(error?.code||'').toLocaleLowerCase('en-US');
+    if(/otp_expired|token.*(expired|invalid)|invalid jwt|session.*missing/.test(message)||code==='otp_expired')return 'Parola yenileme bağlantısının süresi dolmuş veya bağlantı kullanılmış. Giriş ekranından bir kez yeni bağlantı isteyin.';
+    if(/same password|different from the old password/.test(message))return 'Yeni parola önceki parolanızdan farklı olmalı.';
+    if(code==='weak_password'||/password.*(short|characters|length)|at least 8/.test(message))return 'Yeni parola en az 8 karakter olmalı.';
     if(/invalid login credentials|invalid email or password/.test(message))return 'E-posta veya parola doğru değil. Tekrar kontrol edin.';
     if(/email not confirmed|email confirmation/.test(message))return 'E-posta doğrulaması bekleniyor. Gelen kutunuzdaki doğrulama bağlantısını açın.';
     if(/already registered|user already exists/.test(message))return 'Bu e-posta ile hesap zaten var. Giriş yapmayı deneyin.';
-    if(/password.*(short|characters|length)|at least 8/.test(message))return 'Parola en az 8 karakter olmalı.';
     if(code==='over_email_send_rate_limit'||/email rate limit exceeded/.test(message))return 'E-posta gönderim sınırına ulaşıldı. Yeni aktivasyon e-postası istemeyin; gelen kutusu ve gereksiz klasörünü kontrol edin, daha sonra tek sefer deneyin.';
     if(/rate limit|too many requests/.test(message))return 'Kısa sürede çok fazla deneme yapıldı. Bir süre bekleyip tek seferde yeniden deneyin.';
     if(/network|fetch|timeout|failed to connect|load failed/.test(message))return 'Bağlantı kurulamadı. İnternetinizi kontrol edip yeniden deneyin.';
@@ -255,20 +257,24 @@
   function openPasswordRecovery() {
     if (state.passwordRecoveryActive && document.querySelector('#cloud-password-recovery-form')) return document.querySelector('[data-cloud-modal]');
     state.passwordRecoveryActive = true;
-    const root=modal('Parolayı yenile',`<div class="auth-brand"><span class="auth-brand-mark" aria-hidden="true">R</span><div><strong>Rehber Oto Teknoloji</strong><span>Güvenli hesap yenileme</span></div></div><p class="auth-intro">Yeni parolanızı belirleyin. En az 8 karakter kullanın.</p><form id="cloud-password-recovery-form"><div class="field"><label for="cloud-recovery-password">Yeni parola</label><div class="auth-password-control"><input id="cloud-recovery-password" type="password" name="password" autocomplete="new-password" minlength="8" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-recovery-password" aria-label="Parolayı göster" aria-pressed="false">Göster</button></div></div><div class="field"><label for="cloud-recovery-confirm">Yeni parola tekrar</label><div class="auth-password-control"><input id="cloud-recovery-confirm" type="password" name="confirmPassword" autocomplete="new-password" minlength="8" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-recovery-confirm" aria-label="Parola tekrarını göster" aria-pressed="false">Göster</button></div></div><div class="form-actions"><button type="submit" class="btn primary">Parolayı güncelle</button></div></form>`,{locked:true});
+    const root=modal('Parolayı yenile',`<div class="auth-brand"><span class="auth-brand-mark" aria-hidden="true">R</span><div><strong>Rehber Oto Teknoloji</strong><span>Güvenli hesap yenileme</span></div></div><p class="auth-intro">Yeni parolanızı belirleyin. En az 8 karakter kullanın.</p><form id="cloud-password-recovery-form"><div class="field"><label for="cloud-recovery-password">Yeni parola</label><div class="auth-password-control"><input id="cloud-recovery-password" type="password" name="password" autocomplete="new-password" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-recovery-password" aria-label="Parolayı göster" aria-pressed="false">Göster</button></div><small>En az 8 karakter</small></div><div class="field"><label for="cloud-recovery-confirm">Yeni parola tekrar</label><div class="auth-password-control"><input id="cloud-recovery-confirm" type="password" name="confirmPassword" autocomplete="new-password" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-recovery-confirm" aria-label="Parola tekrarını göster" aria-pressed="false">Göster</button></div></div><div class="form-actions"><button type="submit" class="btn primary">Parolayı güncelle</button></div></form>`,{locked:true});
     bindPasswordToggle(root);
     root.querySelector('#cloud-password-recovery-form').addEventListener('submit',async event=>{
       event.preventDefault();const form=event.currentTarget,values=new FormData(form),password=String(values.get('password')),confirmPassword=String(values.get('confirmPassword')),button=form.querySelector('button[type="submit"]');form.querySelector('.auth-feedback')?.remove();
-      if(password!==confirmPassword){authFeedback(form,'Parolalar eşleşmiyor. İki alanı aynı girin.','error');return;}
+      if(password.length<8){const feedback=authFeedback(form,'Yeni parola en az 8 karakter olmalı.','error');form.prepend(feedback);root.querySelector('#cloud-recovery-password').focus();return;}
+      if(password!==confirmPassword){const feedback=authFeedback(form,'Parolalar eşleşmiyor. İki alanı aynı girin.','error');form.prepend(feedback);root.querySelector('#cloud-recovery-confirm').focus();return;}
       button.disabled=true;button.textContent='Güncelleniyor…';
+      const progress=authFeedback(form,'Parolanız güvenli biçimde güncelleniyor…');form.prepend(progress);
       try {
         const {error}=await state.client.auth.updateUser({password});if(error)throw error;
-        const {data,error:sessionError}=await state.client.auth.getSession();if(sessionError)throw sessionError;
-        state.passwordRecoveryActive=false;closeModal();state.seenSession='';state.loadingFor='';
-        await handleSession(data.session);
-        if(!data.session)openLogin('Parolanız güncellendi. Yeni parolanızla giriş yapın.');
+        state.seenSession='';state.loadingFor='';
+        const successRoot=modal('Parola güncellendi',`<div class="auth-brand"><span class="auth-brand-mark" aria-hidden="true">R</span><div><strong>Rehber Oto Teknoloji</strong><span>Güvenli hesap yenileme</span></div></div><p class="form-note" role="status">Yeni parolanız kaydedildi. Giriş ekranına dönüp yeni parolanızla oturum açın.</p><div class="form-actions"><button type="button" class="btn primary" id="cloud-recovery-finish">Giriş ekranına dön</button></div>`,{locked:true});
+        successRoot.querySelector('#cloud-recovery-finish').addEventListener('click',()=>{
+          state.passwordRecoveryActive=false;state.session=null;state.seenSession='';state.loadingFor='';
+          openLogin('Yeni parolanız kaydedildi. Yeni parolanızla giriş yapın.',true);
+        });
       }
-      catch(error){button.disabled=false;button.textContent='Parolayı güncelle';authFeedback(form,friendlyAuthError(error),'error');}
+      catch(error){button.disabled=false;button.textContent='Parolayı güncelle';const feedback=authFeedback(form,friendlyAuthError(error),'error');form.prepend(feedback);}
     });
   }
 

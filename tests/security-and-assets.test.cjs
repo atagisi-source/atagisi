@@ -152,9 +152,15 @@ test('parola yenileme isteği süresiz yüklenmez ve belirsiz sonucu güvenle a�
   assert.match(cloud, /Parola değişikliği tamamlanmış olabilir/);
   assert.match(cloud, /Bir dakika bekleyin, sonra yeni parolanızla giriş yapın/);
   assert.match(cloud, /finish\.textContent='Giriş ekranına dön'/);
-  assert.match(index, /src\/cloud-sync\.js\?v=21/);
-  assert.match(worker, /rehber-oto-shell-v64/);
-  assert.match(worker, /\/src\/cloud-sync\.js\?v=21/);
+  assert.match(index, /src\/cloud-sync\.js\?v=22/);
+  assert.match(worker, /rehber-oto-shell-v65/);
+  assert.match(worker, /\/src\/cloud-sync\.js\?v=22/);
+  assert.match(cloud, /code==='same_password'/);
+  assert.match(cloud, /mevcut parolanızla aynı\. Farklı bir parola seçin/);
+  assert.match(cloud, /Parolalar eşleşmiyor\. İki alanı aynı girin/);
+  assert.match(cloud, /aria-invalid/);
+  assert.match(index, /styles\.css\?v=20261229-auth-feedback-5/);
+  assert.match(worker, /\/src\/styles\.css\?v=20261229-auth-feedback-5/);
 });
 
 test('masaüstü ve mobil gezinti ile boş tablo düzenleri responsive kalır', () => {

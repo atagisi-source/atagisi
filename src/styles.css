@@ -881,7 +881,9 @@ body.auth-gate-open { overflow: hidden; }
 .auth-register-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #e4ebf0; }
 .auth-register-heading strong { color: var(--navy); }
 .auth-feedback { margin: 2px 0 0; }
+.auth-gate .auth-feedback.danger-text { border: 1px solid #efc1bd; background: #fff5f4; color: #9f251e; font-weight: 650; }
 .auth-gate .field small { color: var(--muted); font-size: .74rem; }
+.auth-gate .field small.danger-text { color: var(--red); font-weight: 700; }
 .auth-gate .form-actions .btn { min-height: 46px; }
 @media (max-width: 620px) {
   .auth-startup { min-height: 100dvh; padding: calc(24px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom)); }

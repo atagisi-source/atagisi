@@ -160,7 +160,7 @@
     const message=String(error?.message||'').toLocaleLowerCase('en-US');
     const code=String(error?.code||'').toLocaleLowerCase('en-US');
     if(/otp_expired|token.*(expired|invalid)|invalid jwt|session.*missing/.test(message)||code==='otp_expired')return 'Parola yenileme bağlantısının süresi dolmuş veya bağlantı kullanılmış. Giriş ekranından bir kez yeni bağlantı isteyin.';
-    if(/same password|different from the old password/.test(message))return 'Yeni parola önceki parolanızdan farklı olmalı.';
+    if(code==='same_password'||/same[_\s-]?password|new password.*different from.*(old|current)|different from the (old|current) password/.test(message))return 'Yeni parolanız mevcut parolanızla aynı. Farklı bir parola seçin.';
     if(code==='weak_password'||/password.*(short|characters|length)|at least 8/.test(message))return 'Yeni parola en az 8 karakter olmalı.';
     if(/invalid login credentials|invalid email or password/.test(message))return 'E-posta veya parola doğru değil. Tekrar kontrol edin.';
     if(/email not confirmed|email confirmation/.test(message))return 'E-posta doğrulaması bekleniyor. Gelen kutunuzdaki doğrulama bağlantısını açın.';
@@ -257,9 +257,26 @@
   function openPasswordRecovery() {
     if (state.passwordRecoveryActive && document.querySelector('#cloud-password-recovery-form')) return document.querySelector('[data-cloud-modal]');
     state.passwordRecoveryActive = true;
-    const root=modal('Parolayı yenile',`<div class="auth-brand"><span class="auth-brand-mark" aria-hidden="true">R</span><div><strong>Rehber Oto Teknoloji</strong><span>Güvenli hesap yenileme</span></div></div><p class="auth-intro">Yeni parolanızı belirleyin. En az 8 karakter kullanın.</p><form id="cloud-password-recovery-form"><div class="field"><label for="cloud-recovery-password">Yeni parola</label><div class="auth-password-control"><input id="cloud-recovery-password" type="password" name="password" autocomplete="new-password" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-recovery-password" aria-label="Parolayı göster" aria-pressed="false">Göster</button></div><small>En az 8 karakter</small></div><div class="field"><label for="cloud-recovery-confirm">Yeni parola tekrar</label><div class="auth-password-control"><input id="cloud-recovery-confirm" type="password" name="confirmPassword" autocomplete="new-password" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-recovery-confirm" aria-label="Parola tekrarını göster" aria-pressed="false">Göster</button></div></div><div class="form-actions"><button type="submit" class="btn primary">Parolayı güncelle</button></div></form>`,{locked:true});
+    const root=modal('Parolayı yenile',`<div class="auth-brand"><span class="auth-brand-mark" aria-hidden="true">R</span><div><strong>Rehber Oto Teknoloji</strong><span>Güvenli hesap yenileme</span></div></div><p class="auth-intro">Yeni parolanızı belirleyin. En az 8 karakter kullanın.</p><form id="cloud-password-recovery-form"><div class="field"><label for="cloud-recovery-password">Yeni parola</label><div class="auth-password-control"><input id="cloud-recovery-password" type="password" name="password" autocomplete="new-password" aria-describedby="cloud-recovery-password-help" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-recovery-password" aria-label="Parolayı göster" aria-pressed="false">Göster</button></div><small id="cloud-recovery-password-help" aria-live="polite">En az 8 karakter; önceki parolanızdan farklı olmalı.</small></div><div class="field"><label for="cloud-recovery-confirm">Yeni parola tekrar</label><div class="auth-password-control"><input id="cloud-recovery-confirm" type="password" name="confirmPassword" autocomplete="new-password" aria-describedby="cloud-recovery-confirm-help" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-recovery-confirm" aria-label="Parola tekrarını göster" aria-pressed="false">Göster</button></div><small id="cloud-recovery-confirm-help" aria-live="polite"></small></div><div class="form-actions"><button type="submit" class="btn primary">Parolayı güncelle</button></div></form>`,{locked:true});
     bindPasswordToggle(root);
-    root.querySelector('#cloud-password-recovery-form').addEventListener('submit',async event=>{
+    const recoveryForm=root.querySelector('#cloud-password-recovery-form');
+    const recoveryPassword=root.querySelector('#cloud-recovery-password');
+    const recoveryConfirm=root.querySelector('#cloud-recovery-confirm');
+    const recoveryPasswordHelp=root.querySelector('#cloud-recovery-password-help');
+    const recoveryConfirmHelp=root.querySelector('#cloud-recovery-confirm-help');
+    const updateRecoveryHints=()=>{
+      const password=recoveryPassword.value,confirmation=recoveryConfirm.value;
+      const tooShort=password.length>0&&password.length<8;
+      const mismatch=confirmation.length>0&&password!==confirmation;
+      recoveryPasswordHelp.textContent=tooShort?'Yeni parola en az 8 karakter olmalı.':'En az 8 karakter; önceki parolanızdan farklı olmalı.';
+      recoveryPasswordHelp.classList.toggle('danger-text',tooShort);
+      recoveryConfirmHelp.textContent=mismatch?'Parolalar eşleşmiyor. İki alanı aynı girin.':'';
+      recoveryConfirmHelp.classList.toggle('danger-text',mismatch);
+      recoveryPassword.setAttribute('aria-invalid',String(tooShort));
+      recoveryConfirm.setAttribute('aria-invalid',String(mismatch));
+    };
+    [recoveryPassword,recoveryConfirm].forEach(input=>input.addEventListener('input',()=>{recoveryForm.querySelector('.auth-feedback')?.remove();updateRecoveryHints();}));
+    recoveryForm.addEventListener('submit',async event=>{
       event.preventDefault();const form=event.currentTarget,values=new FormData(form),password=String(values.get('password')),confirmPassword=String(values.get('confirmPassword')),button=form.querySelector('button[type="submit"]');form.querySelector('.auth-feedback')?.remove();
       if(password.length<8){const feedback=authFeedback(form,'Yeni parola en az 8 karakter olmalı.','error');form.prepend(feedback);root.querySelector('#cloud-recovery-password').focus();return;}
       if(password!==confirmPassword){const feedback=authFeedback(form,'Parolalar eşleşmiyor. İki alanı aynı girin.','error');form.prepend(feedback);root.querySelector('#cloud-recovery-confirm').focus();return;}

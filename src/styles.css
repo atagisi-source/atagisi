@@ -777,7 +777,7 @@ tbody tr:hover td { background: #f7fbfe; }
 @media (max-width: 620px) {
   .dashboard-page { display: block; }
   .dashboard-page .dashboard-overview { margin: 0; }
-  .dashboard-page .dashboard-overview > :not(.mobile-home-panel),
+  .dashboard-page .dashboard-overview > :not(.mobile-home-panel):not(.dashboard-attention),
   .dashboard-page > .grid-two,
   .dashboard-page > .panel { display: none; }
   .mobile-home-panel { display: grid; gap: 14px; }

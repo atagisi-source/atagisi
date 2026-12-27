@@ -4,7 +4,7 @@
   'use strict';
 
   const app = window.rehberAppApi;
-  const state = { client: null, session: null, revision: null, active: false, blocked: false, queue: Promise.resolve(), timer: null, poll: null, row: null, seenSession: '', loadingFor: '', inviteActivation: null, syncedHash: null };
+  const state = { client: null, session: null, revision: null, active: false, blocked: false, queue: Promise.resolve(), timer: null, poll: null, row: null, seenSession: '', loadingFor: '', inviteActivation: null, passwordRecoveryActive: false, syncedHash: null };
   const pendingInviteKey = 'rehberOtoTakip.pendingEmployeeInviteCode';
   const pendingInviteEmailKey = 'rehberOtoTakip.pendingEmployeeInviteEmail';
   const inviteHashKey = 'rehber-personel-daveti';
@@ -106,7 +106,7 @@
     let localChangesPending = name === 'syncing';
     try { if (state.syncedHash && !localMatchesSyncedSnapshot()) localChangesPending = true; } catch {}
     app.setCloudStatus({ state: name, email: state.session?.user?.email || '', revision: state.revision, lastSuccessfulAt: syncMeta.lastSuccessfulAt || '', lastFailedAt: syncMeta.lastFailedAt || '', localChangesPending, remoteUpdatesPending: name === 'remote-changed', ...extra });
-    if (['connected', 'syncing', 'remote-changed', 'conflict'].includes(name)) closeAuthGate();
+    if (!state.passwordRecoveryActive && ['connected', 'syncing', 'remote-changed', 'conflict'].includes(name)) closeAuthGate();
   };
   const modal = (title, html, { locked = false } = {}) => {
     const previous = document.querySelector('[data-cloud-modal]');
@@ -184,6 +184,7 @@
     }));
   }
   function openLogin(message = '', required = false) {
+    if (state.passwordRecoveryActive && document.querySelector('#cloud-password-recovery-form')) return document.querySelector('[data-cloud-modal]');
     if (!state.client) {
       const root = modal('Oturum aç', `<div class="auth-brand"><span class="auth-brand-mark" aria-hidden="true">R</span><div><strong>Rehber Oto Teknoloji</strong><span>İşletme Yönetim Sistemi</span></div></div><p class="form-note" role="status">Bulut bağlantısı kurulamadı. İnternetinizi kontrol edip yeniden deneyin.</p><div class="form-actions">${required ? '<button type="button" class="btn primary" id="cloud-login-retry">Bağlantıyı yeniden dene</button>' : '<button type="button" class="btn outline" data-cloud-close>Kapat</button>'}</div>`, { locked: required });
       root.querySelector('#cloud-login-retry')?.addEventListener('click', async event => {
@@ -252,13 +253,21 @@
     });
   }
   function openPasswordRecovery() {
+    if (state.passwordRecoveryActive && document.querySelector('#cloud-password-recovery-form')) return document.querySelector('[data-cloud-modal]');
+    state.passwordRecoveryActive = true;
     const root=modal('Parolayı yenile',`<div class="auth-brand"><span class="auth-brand-mark" aria-hidden="true">R</span><div><strong>Rehber Oto Teknoloji</strong><span>Güvenli hesap yenileme</span></div></div><p class="auth-intro">Yeni parolanızı belirleyin. En az 8 karakter kullanın.</p><form id="cloud-password-recovery-form"><div class="field"><label for="cloud-recovery-password">Yeni parola</label><div class="auth-password-control"><input id="cloud-recovery-password" type="password" name="password" autocomplete="new-password" minlength="8" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-recovery-password" aria-label="Parolayı göster" aria-pressed="false">Göster</button></div></div><div class="field"><label for="cloud-recovery-confirm">Yeni parola tekrar</label><div class="auth-password-control"><input id="cloud-recovery-confirm" type="password" name="confirmPassword" autocomplete="new-password" minlength="8" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-recovery-confirm" aria-label="Parola tekrarını göster" aria-pressed="false">Göster</button></div></div><div class="form-actions"><button type="submit" class="btn primary">Parolayı güncelle</button></div></form>`,{locked:true});
     bindPasswordToggle(root);
     root.querySelector('#cloud-password-recovery-form').addEventListener('submit',async event=>{
       event.preventDefault();const form=event.currentTarget,values=new FormData(form),password=String(values.get('password')),confirmPassword=String(values.get('confirmPassword')),button=form.querySelector('button[type="submit"]');form.querySelector('.auth-feedback')?.remove();
       if(password!==confirmPassword){authFeedback(form,'Parolalar eşleşmiyor. İki alanı aynı girin.','error');return;}
       button.disabled=true;button.textContent='Güncelleniyor…';
-      try {const {error}=await state.client.auth.updateUser({password});if(error)throw error;const {data,error:sessionError}=await state.client.auth.getSession();if(sessionError)throw sessionError;state.seenSession='';state.loadingFor='';await handleSession(data.session);if(document.querySelector('[data-cloud-modal].auth-gate'))authFeedback(form,'Parolanız güncellendi. Oturumunuz doğrulanıyor.');}
+      try {
+        const {error}=await state.client.auth.updateUser({password});if(error)throw error;
+        const {data,error:sessionError}=await state.client.auth.getSession();if(sessionError)throw sessionError;
+        state.passwordRecoveryActive=false;closeModal();state.seenSession='';state.loadingFor='';
+        await handleSession(data.session);
+        if(!data.session)openLogin('Parolanız güncellendi. Yeni parolanızla giriş yapın.');
+      }
       catch(error){button.disabled=false;button.textContent='Parolayı güncelle';authFeedback(form,friendlyAuthError(error),'error');}
     });
   }
@@ -584,6 +593,7 @@
   }
 
   async function handleSession(session) {
+    if (state.passwordRecoveryActive) { state.session = session; return; }
     const cloudDataMustStayLocked = localStorage.getItem(cloudManagedKey) === 'true';
     state.session = session;
     if (!session?.user) {

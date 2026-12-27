@@ -265,8 +265,11 @@
       if(password!==confirmPassword){const feedback=authFeedback(form,'Parolalar eşleşmiyor. İki alanı aynı girin.','error');form.prepend(feedback);root.querySelector('#cloud-recovery-confirm').focus();return;}
       button.disabled=true;button.textContent='Güncelleniyor…';
       const progress=authFeedback(form,'Parolanız güvenli biçimde güncelleniyor…');form.prepend(progress);
+      let timeoutId;
       try {
-        const {error}=await state.client.auth.updateUser({password});if(error)throw error;
+        const updatePromise=state.client.auth.updateUser({password});
+        const timeoutPromise=new Promise((_,reject)=>{timeoutId=setTimeout(()=>{const error=new Error('Password update response timed out');error.code='rehber_password_update_timeout';reject(error);},30000);});
+        const {error}=await Promise.race([updatePromise,timeoutPromise]);if(error)throw error;
         state.seenSession='';state.loadingFor='';
         const successRoot=modal('Parola güncellendi',`<div class="auth-brand"><span class="auth-brand-mark" aria-hidden="true">R</span><div><strong>Rehber Oto Teknoloji</strong><span>Güvenli hesap yenileme</span></div></div><p class="form-note" role="status">Yeni parolanız kaydedildi. Giriş ekranına dönüp yeni parolanızla oturum açın.</p><div class="form-actions"><button type="button" class="btn primary" id="cloud-recovery-finish">Giriş ekranına dön</button></div>`,{locked:true});
         successRoot.querySelector('#cloud-recovery-finish').addEventListener('click',()=>{
@@ -274,7 +277,18 @@
           openLogin('Yeni parolanız kaydedildi. Yeni parolanızla giriş yapın.',true);
         });
       }
-      catch(error){button.disabled=false;button.textContent='Parolayı güncelle';const feedback=authFeedback(form,friendlyAuthError(error),'error');form.prepend(feedback);}
+      catch(error){
+        if(error?.code==='rehber_password_update_timeout'){
+          const actions=form.querySelector('.form-actions');
+          const feedback=authFeedback(form,'Sunucudan 30 saniye içinde yanıt alınamadı. Parola değişikliği tamamlanmış olabilir. Bir dakika bekleyin, sonra yeni parolanızla giriş yapın. Giriş olmazsa parola yenilemeyi yeniden başlatın.','error');form.prepend(feedback);
+          const finish=document.createElement('button');finish.type='button';finish.className='btn outline';finish.textContent='Giriş ekranına dön';
+          finish.addEventListener('click',()=>{state.passwordRecoveryActive=false;state.session=null;state.seenSession='';state.loadingFor='';openLogin('İşlemin sonucu doğrulanamadı. Bir dakika sonra yeni parolanızla giriş yapın.',true);});
+          actions?.append(finish);
+        } else {
+          button.disabled=false;button.textContent='Parolayı güncelle';const feedback=authFeedback(form,friendlyAuthError(error),'error');form.prepend(feedback);
+        }
+      }
+      finally{clearTimeout(timeoutId);}
     });
   }
 

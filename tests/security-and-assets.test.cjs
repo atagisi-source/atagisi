@@ -143,6 +143,20 @@ test('bulut eşitleme durumu son başarı/başarısızlık ve bekleyen değişik
   assert.match(app, /Son başarılı eşitleme/);assert.match(app, /Son başarısız eşitleme/);assert.match(app, /bağımsız günlük veritabanı yedeği anlamına gelmez/);
 });
 
+test('parola yenileme isteği süresiz yüklenmez ve belirsiz sonucu güvenle açıklar', () => {
+  const cloud = fs.readFileSync(path.join(root, 'src/cloud-sync.js'), 'utf8');
+  const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const worker = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  assert.match(cloud, /Promise\.race\(\[updatePromise,timeoutPromise\]\)/);
+  assert.match(cloud, /30000/);
+  assert.match(cloud, /Parola değişikliği tamamlanmış olabilir/);
+  assert.match(cloud, /Bir dakika bekleyin, sonra yeni parolanızla giriş yapın/);
+  assert.match(cloud, /finish\.textContent='Giriş ekranına dön'/);
+  assert.match(index, /src\/cloud-sync\.js\?v=21/);
+  assert.match(worker, /rehber-oto-shell-v64/);
+  assert.match(worker, /\/src\/cloud-sync\.js\?v=21/);
+});
+
 test('masaüstü ve mobil gezinti ile boş tablo düzenleri responsive kalır', () => {
   const styles = fs.readFileSync(path.join(root, 'src/styles.css'), 'utf8');
   const app = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');

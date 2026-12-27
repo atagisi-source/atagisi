@@ -43,7 +43,8 @@ const publicFiles = new Set([
   '/src/cloud-sync.js',
   '/src/invoice-core.js',
   '/src/styles.css',
-  '/src/supabase-client.bundle.js'
+  '/src/supabase-client.bundle.js',
+  '/src/varta-catalog.js'
 ]);
 
 function allowedBrowserOrigin(req) {

@@ -16,6 +16,7 @@ const files = [
   'src/barcode-camera.bundle.js',
   'src/cloud-sync.js',
   'src/invoice-core.js',
+  'src/varta-catalog.js',
   'src/styles.css',
   'src/supabase-client.bundle.js'
 ];

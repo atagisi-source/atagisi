@@ -123,75 +123,80 @@
     finally { state.inviteActivation = null; }
   }
 
+  function friendlyAuthError(error, mode = 'login') {
+    const message=String(error?.message||'').toLocaleLowerCase('en-US');
+    if(/invalid login credentials|invalid email or password/.test(message))return 'E-posta veya parola doğru değil. Tekrar kontrol edin.';
+    if(/email not confirmed|email confirmation/.test(message))return 'E-posta doğrulaması bekleniyor. Gelen kutunuzdaki doğrulama bağlantısını açın.';
+    if(/already registered|user already exists/.test(message))return 'Bu e-posta ile hesap zaten var. Giriş yapmayı deneyin.';
+    if(/password.*(short|characters|length)|at least 8/.test(message))return 'Parola en az 8 karakter olmalı.';
+    if(/rate limit|too many requests/.test(message))return 'Çok fazla deneme yapıldı. Birkaç dakika sonra yeniden deneyin.';
+    if(/network|fetch|timeout|failed to connect|load failed/.test(message))return 'Bağlantı kurulamadı. İnternetinizi kontrol edip yeniden deneyin.';
+    return mode==='register'?'Hesap oluşturulamadı. E-posta ve davet bilgilerini kontrol edin.':'Giriş yapılamadı. Bilgileri kontrol edip yeniden deneyin.';
+  }
+  function authFeedback(form, message, kind = 'status') {
+    form.querySelector('.auth-feedback')?.remove();
+    const feedback=document.createElement('p');feedback.className=`form-note auth-feedback ${kind==='error'?'danger-text':''}`;feedback.setAttribute('role',kind==='error'?'alert':'status');feedback.textContent=message;form.append(feedback);return feedback;
+  }
+  function bindPasswordToggle(root) {
+    root.querySelectorAll('[data-password-toggle]').forEach(button=>button.addEventListener('click',()=>{
+      const input=root.querySelector(`#${CSS.escape(button.dataset.passwordToggle)}`);if(!input)return;
+      const show=input.type==='password';input.type=show?'text':'password';button.textContent=show?'Gizle':'Göster';button.setAttribute('aria-pressed',String(show));
+    }));
+  }
   function openLogin(message = '', required = false) {
     if (!state.client) {
-      const connectionMessage = message || window.rehberSupabaseConnection?.message || 'Bulut bağlantısı kurulamadı. Yeniden deneyin.';
-      const root = modal(required ? 'Rehber Oto Teknoloji’ye giriş yap' : 'Supabase bulut hesabı', `<p class="form-note" role="status">${esc(connectionMessage)}</p><div class="form-actions">${required ? '<button type="button" class="btn primary" id="cloud-login-retry">Bağlantıyı yeniden dene</button>' : '<button type="button" class="btn outline" data-cloud-close>Kapat</button>'}</div>`, { locked: required });
+      const root = modal('Oturum aç', `<div class="auth-brand"><span class="auth-brand-mark" aria-hidden="true">R</span><div><strong>Rehber Oto Teknoloji</strong><span>İşletme Yönetim Sistemi</span></div></div><p class="form-note" role="status">Bulut bağlantısı kurulamadı. İnternetinizi kontrol edip yeniden deneyin.</p><div class="form-actions">${required ? '<button type="button" class="btn primary" id="cloud-login-retry">Bağlantıyı yeniden dene</button>' : '<button type="button" class="btn outline" data-cloud-close>Kapat</button>'}</div>`, { locked: required });
       root.querySelector('#cloud-login-retry')?.addEventListener('click', async event => {
-        const button = event.currentTarget;
-        button.disabled = true; button.textContent = 'Bağlanıyor…';
+        const button = event.currentTarget;button.disabled = true;button.textContent = 'Bağlanıyor…';
         try { await window.rehberSupabaseRetry?.(); }
-        finally {
-          if (!state.client) { button.disabled = false; button.textContent = 'Yeniden dene'; }
-        }
+        finally { if (!state.client) { button.disabled = false; button.textContent = 'Bağlantıyı yeniden dene'; } }
       });
       return;
     }
     const dismiss = required ? '' : '<button type="button" class="btn outline" data-cloud-close>Kapat</button>';
-    const root = modal(required ? 'Rehber Oto Teknoloji’ye giriş yap' : 'Supabase bulut hesabı', `<p class="form-note">İşletme kayıtlarına erişmek için personel e-posta ve parolanızla giriş yapın. Parolanız Supabase Auth’ta korunur.</p>${message ? `<p class="form-note" role="status">${esc(message)}</p>` : ''}<form id="cloud-login-form"><div class="field"><label for="cloud-login-email">E-posta</label><input id="cloud-login-email" type="email" name="email" autocomplete="username" required></div><div class="field"><label for="cloud-login-password">Parola</label><input id="cloud-login-password" type="password" name="password" autocomplete="current-password" required></div><div class="form-actions">${dismiss}<button type="submit" class="btn primary">Giriş yap</button></div></form><details><summary>Personel davetiyle hesap aç</summary><form id="cloud-register-form"><p class="form-note">Yöneticinizin verdiği davet kodunu ve davet edilen e-posta adresini kullanın.</p><div class="field"><label>Ad soyad</label><input name="displayName" maxlength="120" required></div><div class="field"><label>Davet e-postası</label><input type="email" name="email" autocomplete="email" required></div><div class="field"><label>Davet kodu</label><input name="inviteCode" autocomplete="off" required></div><div class="field"><label>Parola</label><input type="password" name="password" autocomplete="new-password" minlength="8" required></div><div class="form-actions"><button type="submit" class="btn primary">Personel hesabı oluştur</button></div></form></details>`, { locked: required });
-    root.querySelector('#cloud-login-form').addEventListener('submit', async event => {
-      event.preventDefault();
-      const button = root.querySelector('button[type="submit"]');
-      const form = new FormData(event.currentTarget);
-      button.disabled = true;
-      button.textContent = 'Bağlanıyor…';
+    const connectionNote=message?`<p class="form-note" role="status">${esc(message.includes('E-posta')||message.includes('parola')||message.includes('davet')?message:'Giriş işlemi tamamlanamadı. Bilgilerinizi ve bağlantınızı kontrol edip yeniden deneyin.')}</p>`:'';
+    const root = modal('Oturum aç', `<div class="auth-brand"><span class="auth-brand-mark" aria-hidden="true">R</span><div><strong>Rehber Oto Teknoloji</strong><span>İşletme Yönetim Sistemi</span></div></div><p class="auth-intro">İşletme kayıtlarınıza erişmek için hesabınızla giriş yapın.</p>${connectionNote}<form id="cloud-login-form"><div class="field"><label for="cloud-login-email">E-posta</label><input id="cloud-login-email" type="email" name="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required></div><div class="field"><label for="cloud-login-password">Parola</label><div class="auth-password-control"><input id="cloud-login-password" type="password" name="password" autocomplete="current-password" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-login-password" aria-label="Parolayı göster" aria-pressed="false">Göster</button></div></div><button type="button" class="auth-link auth-reset-link" id="cloud-reset-password">Parolamı unuttum</button><div class="form-actions">${dismiss}<button type="submit" class="btn primary">Giriş yap</button></div></form><div class="auth-register-prompt"><span>Personel davetiniz mi var?</span><button type="button" class="auth-link" id="cloud-show-register">Davet koduyla hesap aç</button></div><form id="cloud-register-form" hidden><div class="auth-register-heading"><strong>Personel hesabı oluştur</strong><button type="button" class="auth-link" id="cloud-back-to-login">Girişe dön</button></div><p class="form-note">Yöneticinizin verdiği davet kodunu ve davet edilen e-posta adresini kullanın.</p><div class="field"><label for="cloud-register-name">Ad soyad</label><input id="cloud-register-name" name="displayName" maxlength="120" autocomplete="name" required></div><div class="field"><label for="cloud-register-email">Davet e-postası</label><input id="cloud-register-email" type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" required></div><div class="field"><label for="cloud-register-code">Davet kodu</label><input id="cloud-register-code" name="inviteCode" autocomplete="off" autocapitalize="characters" required></div><div class="field"><label for="cloud-register-password">Parola</label><div class="auth-password-control"><input id="cloud-register-password" type="password" name="password" autocomplete="new-password" minlength="8" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-register-password" aria-label="Parolayı göster" aria-pressed="false">Göster</button></div><small>En az 8 karakter</small></div><div class="form-actions"><button type="submit" class="btn primary">Personel hesabı oluştur</button></div></form>`, { locked: required });
+    bindPasswordToggle(root);
+    const loginForm=root.querySelector('#cloud-login-form');
+    root.querySelector('#cloud-show-register').addEventListener('click',()=>{loginForm.hidden=true;root.querySelector('.auth-register-prompt').hidden=true;root.querySelector('#cloud-register-form').hidden=false;root.querySelector('#cloud-register-name').focus();});
+    root.querySelector('#cloud-back-to-login').addEventListener('click',()=>{root.querySelector('#cloud-register-form').hidden=true;loginForm.hidden=false;root.querySelector('.auth-register-prompt').hidden=false;root.querySelector('#cloud-login-email').focus();});
+    root.querySelector('#cloud-reset-password').addEventListener('click',async event=>{
+      const button=event.currentTarget,email=String(root.querySelector('#cloud-login-email').value||'').trim(),field=root.querySelector('#cloud-login-email');
+      if(!email){field.focus();field.setCustomValidity('Parola yenileme bağlantısını göndermek için e-posta adresinizi girin.');field.reportValidity();field.addEventListener('input',()=>field.setCustomValidity(''),{once:true});return;}
+      button.disabled=true;button.textContent='Gönderiliyor…';
+      try {const {error}=await state.client.auth.resetPasswordForEmail(email);if(error)throw error;authFeedback(loginForm,'Hesabınız varsa parola yenileme bağlantısı e-posta adresinize gönderildi. Gelen kutunuzu kontrol edin.');}
+      catch(error){authFeedback(loginForm,friendlyAuthError(error),'error');}
+      finally{button.disabled=false;button.textContent='Parolamı unuttum';}
+    });
+    loginForm.addEventListener('submit', async event => {
+      event.preventDefault();const button=loginForm.querySelector('button[type="submit"]'),form=new FormData(loginForm);loginForm.querySelector('.auth-feedback')?.remove();button.disabled=true;button.textContent='Giriş yapılıyor…';
       try {
         const { error } = await state.client.auth.signInWithPassword({ email: String(form.get('email')).trim(), password: String(form.get('password')) });
         if (error) throw error;
-        if (!required) closeModal();
-        else { button.textContent = 'Oturum doğrulanıyor…'; button.disabled = true; }
+        if (!required) closeModal();else { button.textContent = 'Oturum doğrulanıyor…'; button.disabled = true; }
       } catch (error) {
-        button.disabled = false;
-        button.textContent = 'Giriş yap';
-        const feedback = document.createElement('p');
-        feedback.className = 'form-note';
-        feedback.setAttribute('role', 'alert');
-        feedback.textContent = error.message.includes('Invalid login credentials') ? 'E-posta veya parola doğru değil. Bu Supabase projesinde tanımlı hesabı kullanın.' : `Giriş yapılamadı: ${error.message}`;
-        root.querySelector('#cloud-login-form').append(feedback);
+        button.disabled=false;button.textContent='Giriş yap';authFeedback(loginForm,friendlyAuthError(error),'error');
       }
     });
     root.querySelector('#cloud-register-form').addEventListener('submit', async event => {
-      event.preventDefault();
-      const form = new FormData(event.currentTarget);
-      const code = String(form.get('inviteCode')).trim();
-      const button = root.querySelector('#cloud-register-form button[type="submit"]');
-      button.disabled = true; button.textContent = 'Hesap oluşturuluyor…';
-      localStorage.setItem(pendingInviteKey, code);
-      const { data, error } = await state.client.auth.signUp({
-        email: String(form.get('email')).trim(),
-        password: String(form.get('password')),
-        options: { data: { full_name: String(form.get('displayName')).trim() } }
-      });
-      if (error) {
-        button.disabled = false; button.textContent = 'Personel hesabı oluştur';
-        const feedback = document.createElement('p'); feedback.className = 'form-note'; feedback.setAttribute('role', 'alert'); feedback.textContent = `Hesap oluşturulamadı: ${error.message}`;
-        root.querySelector('#cloud-register-form').append(feedback); return;
-      }
-      if (data.session) {
-        try { await acceptPendingInvite(data.session); }
-        catch (acceptError) {
-          const feedback = document.createElement('p'); feedback.className = 'form-note'; feedback.setAttribute('role', 'alert'); feedback.textContent = `Davet etkinleştirilemedi: ${acceptError.message}`;
-          root.querySelector('#cloud-register-form').append(feedback);
-        }
-        await handleSession(data.session);
-      }
-      if (data.session && state.row) closeModal();
-      else {
-        button.disabled = false; button.textContent = 'Personel hesabı oluştur';
-        const feedback = document.createElement('p'); feedback.className = 'form-note'; feedback.setAttribute('role', 'status');
-        feedback.textContent = data.session ? 'Hesap açıldı. Davet etkinleştirme sonucu için bağlantı durumunu kontrol edin.' : 'Hesap açıldı. Supabase e-posta doğrulaması isteniyorsa gelen bağlantıya aynı tarayıcıda tıklayın; davet kodu bu tarayıcıda bekliyor.';
-        root.querySelector('#cloud-register-form').append(feedback);
-      }
+      event.preventDefault();const registerForm=event.currentTarget,form=new FormData(registerForm),code=String(form.get('inviteCode')).trim(),button=registerForm.querySelector('button[type="submit"]');registerForm.querySelector('.auth-feedback')?.remove();button.disabled=true;button.textContent='Hesap oluşturuluyor…';localStorage.setItem(pendingInviteKey,code);
+      try {
+        const { data, error } = await state.client.auth.signUp({email:String(form.get('email')).trim(),password:String(form.get('password')),options:{data:{full_name:String(form.get('displayName')).trim()}}});
+        if(error)throw error;
+        if(data.session){try{await acceptPendingInvite(data.session);}catch(acceptError){authFeedback(registerForm,'Hesap açıldı ancak davet etkinleştirilemedi. Kodu kontrol edin veya yöneticinizden yeni davet isteyin.','error');}await handleSession(data.session);}
+        if(data.session&&state.row)closeModal();else{button.disabled=false;button.textContent='Personel hesabı oluştur';authFeedback(registerForm,data.session?'Hesap açıldı. Davet etkinleştirme durumu kontrol ediliyor.':'Hesap açıldı. E-posta doğrulama bağlantısı geldiyse açın; ardından bu ekranda giriş yapın.');}
+      } catch(error){button.disabled=false;button.textContent='Personel hesabı oluştur';authFeedback(registerForm,friendlyAuthError(error,'register'),'error');}
+    });
+  }
+  function openPasswordRecovery() {
+    const root=modal('Parolayı yenile',`<div class="auth-brand"><span class="auth-brand-mark" aria-hidden="true">R</span><div><strong>Rehber Oto Teknoloji</strong><span>Güvenli hesap yenileme</span></div></div><p class="auth-intro">Yeni parolanızı belirleyin. En az 8 karakter kullanın.</p><form id="cloud-password-recovery-form"><div class="field"><label for="cloud-recovery-password">Yeni parola</label><div class="auth-password-control"><input id="cloud-recovery-password" type="password" name="password" autocomplete="new-password" minlength="8" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-recovery-password" aria-label="Parolayı göster" aria-pressed="false">Göster</button></div></div><div class="field"><label for="cloud-recovery-confirm">Yeni parola tekrar</label><input id="cloud-recovery-confirm" type="password" name="confirmPassword" autocomplete="new-password" minlength="8" required></div><div class="form-actions"><button type="submit" class="btn primary">Parolayı güncelle</button></div></form>`,{locked:true});
+    bindPasswordToggle(root);
+    root.querySelector('#cloud-password-recovery-form').addEventListener('submit',async event=>{
+      event.preventDefault();const form=event.currentTarget,values=new FormData(form),password=String(values.get('password')),confirmPassword=String(values.get('confirmPassword')),button=form.querySelector('button[type="submit"]');form.querySelector('.auth-feedback')?.remove();
+      if(password!==confirmPassword){authFeedback(form,'Parolalar eşleşmiyor. İki alanı aynı girin.','error');return;}
+      button.disabled=true;button.textContent='Güncelleniyor…';
+      try {const {error}=await state.client.auth.updateUser({password});if(error)throw error;const {data,error:sessionError}=await state.client.auth.getSession();if(sessionError)throw sessionError;state.seenSession='';state.loadingFor='';await handleSession(data.session);if(document.querySelector('[data-cloud-modal].auth-gate'))authFeedback(form,'Parolanız güncellendi. Oturumunuz doğrulanıyor.');}
+      catch(error){button.disabled=false;button.textContent='Parolayı güncelle';authFeedback(form,friendlyAuthError(error),'error');}
     });
   }
 
@@ -580,7 +585,7 @@
   async function initialize() {
     if (state.client || !window.rehberSupabase) return;
     state.client = window.rehberSupabase;
-    state.client.auth.onAuthStateChange((_event, session) => { setTimeout(() => handleSession(session), 0); });
+    state.client.auth.onAuthStateChange((event, session) => { setTimeout(() => { if (event === 'PASSWORD_RECOVERY' && session?.user) openPasswordRecovery(); else handleSession(session); }, 0); });
     const { data, error } = await state.client.auth.getSession();
     if (error) {
       const message = `Auth oturumu okunamadı: ${error.message}`;

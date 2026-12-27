@@ -4,6 +4,7 @@ const https = require('node:https');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { createOcrAuthorizer, OcrRequestLimiter } = require('./src/ocr-security.cjs');
 
 const root = __dirname;
 function loadLocalEnv(filePath = path.join(root, '.env')) {
@@ -44,6 +45,7 @@ const publicFiles = new Set([
   '/src/invoice-core.js',
   '/src/styles.css',
   '/src/supabase-client.bundle.js',
+  '/src/supplier-ledger.js',
   '/src/varta-catalog.js'
 ]);
 
@@ -70,13 +72,113 @@ function rejectUntrustedOrigin(req, res) {
   return true;
 }
 
+const authorizeOcr = createOcrAuthorizer({
+  getConfig: () => ({ url: process.env.SUPABASE_URL || '', publishableKey: process.env.SUPABASE_PUBLISHABLE_KEY || '' }),
+  isOriginAllowed: origin => allowedBrowserOrigin({ headers: { origin } })
+});
+const ocrLimiter = new OcrRequestLimiter();
+const ocrOriginLimiter = new OcrRequestLimiter({ maxActive: 10, maxPerUser: 4, maxPerMinute: 30 });
+const ocrPublicMessages = {
+  401: 'Oturum açın ve tekrar deneyin.',
+  403: 'Bu işlem için işletme üyeliği ve ilgili modül yetkisi gerekiyor.',
+  413: 'Dosya boyutu izin verilen sınırı aşıyor.',
+  429: 'Çok fazla okuma isteği var. Biraz bekleyip tekrar deneyin.',
+  503: 'Okuma hizmeti şu anda kullanılamıyor. Bilgileri elle girebilirsiniz.'
+};
+
+function readBoundedBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    if (Number(req.headers['content-length'] || 0) > limit) {
+      req.resume();
+      return reject(Object.assign(new Error('size'), { status: 413 }));
+    }
+    let size = 0, settled = false;
+    const chunks = [];
+    const timer = setTimeout(() => fail(408), 45_000);
+    const fail = status => {
+      if (settled) return;
+      settled = true; clearTimeout(timer); req.resume(); reject(Object.assign(new Error('request'), { status }));
+    };
+    req.on('data', chunk => {
+      if (size + chunk.length > limit) return fail(413);
+      size += chunk.length; chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (settled) return;
+      settled = true; clearTimeout(timer);
+      if (!size) return reject(Object.assign(new Error('empty'), { status: 400 }));
+      resolve(Buffer.concat(chunks, size));
+    });
+    req.on('aborted', () => fail(408));
+    req.on('error', () => fail(400));
+  });
+}
+
+function runOcr({ command, args, body, timeoutMs, maxOutputBytes = 4 * 1024 * 1024 }) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+    let output = '', settled = false, outputTooLarge = false;
+    const timer = setTimeout(() => { child.kill('SIGKILL'); finish(Object.assign(new Error('timeout'), { status: 504 })); }, timeoutMs);
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true; clearTimeout(timer);
+      if (error) reject(error); else resolve(value);
+    };
+    child.on('error', () => finish(Object.assign(new Error('start'), { status: 503 })));
+    child.stdout.on('data', chunk => {
+      if (Buffer.byteLength(output) + chunk.length > maxOutputBytes) {
+        outputTooLarge = true; child.kill('SIGKILL'); return finish(Object.assign(new Error('output'), { status: 502 }));
+      }
+      output += chunk.toString('utf8');
+    });
+    child.on('close', code => {
+      if (settled) return;
+      if (code !== 0 || outputTooLarge) return finish(Object.assign(new Error('ocr'), { status: 422 }));
+      try { JSON.parse(output); } catch { return finish(Object.assign(new Error('invalid-result'), { status: 422 })); }
+      finish(null, output);
+    });
+    child.stdin.on('error', () => {});
+    child.stdin.end(body);
+  });
+}
+
+function handleOcr(req, res, { maxBytes, timeoutMs, permission, command, args }) {
+  if (rejectUntrustedOrigin(req, res)) return;
+  (async () => {
+    const releaseOrigin = ocrOriginLimiter.acquire(String(req.socket.remoteAddress || 'unknown'));
+    if (!releaseOrigin) return res.writeHead(429, { 'Retry-After': '60', 'Cache-Control': 'no-store' }).end(ocrPublicMessages[429]);
+    try {
+      const auth = await authorizeOcr({ origin: req.headers.origin, authorization: req.headers.authorization, permission });
+      if (!auth.ok) {
+        req.resume();
+        return res.writeHead(auth.status, { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }).end(ocrPublicMessages[auth.status] || 'İstek doğrulanamadı.');
+      }
+      const release = ocrLimiter.acquire(auth.userId);
+      if (!release) return res.writeHead(429, { 'Retry-After': '60', 'Cache-Control': 'no-store' }).end(ocrPublicMessages[429]);
+      try {
+      const body = await readBoundedBody(req, maxBytes);
+      const output = await runOcr({ command, args, body, timeoutMs });
+      if (!res.destroyed) res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }).end(output);
+      } catch (error) {
+        const status = [400, 408, 413, 422, 502, 503, 504].includes(error?.status) ? error.status : 503;
+        const message = status === 413 ? ocrPublicMessages[413] : status === 400 ? 'Dosya okunamadı. Farklı bir dosya deneyin.' : status === 408 || status === 504 ? 'Okuma zaman aşımına uğradı. Bilgileri elle girebilirsiniz.' : 'Dosya okunamadı. Bilgileri elle girebilirsiniz.';
+        if (!res.headersSent && !res.destroyed) res.writeHead(status, { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }).end(message);
+      } finally { release(); }
+    } finally {
+      releaseOrigin();
+    }
+  })().catch(() => {
+    if (!res.headersSent && !res.destroyed) res.writeHead(503, { 'Cache-Control': 'no-store' }).end(ocrPublicMessages[503]);
+  });
+}
+
 const requestHandler = (req, res) => {
   const requestPath = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
   const origin = req.headers.origin;
   if (origin && allowedBrowserOrigin(req)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     res.setHeader('Vary', 'Origin');
   }
   if (req.method === 'OPTIONS') {
@@ -92,44 +194,20 @@ const requestHandler = (req, res) => {
     const publishableKey = process.env.SUPABASE_PUBLISHABLE_KEY || '';
     let validUrl = false;
     try { const parsed = new URL(url); validUrl = parsed.protocol === 'https:' && parsed.hostname.endsWith('.supabase.co'); } catch {}
-    const validKey = /^(sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/.test(publishableKey);
+    let validKey = /^sb_publishable_[A-Za-z0-9_-]+$/.test(publishableKey);
+    if (!validKey && /^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(publishableKey)) {
+      try { validKey = JSON.parse(Buffer.from(publishableKey.split('.')[1], 'base64url').toString('utf8')).role === 'anon'; } catch {}
+    }
     const configured = validUrl && validKey;
     return res.writeHead(200, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).end(JSON.stringify({configured,url:configured?url:'',publishableKey:configured?publishableKey:''}));
   }
   if (requestPath === '/api/invoice-ocr' && req.method === 'POST') {
-    if (rejectUntrustedOrigin(req, res)) return;
-    const chunks=[];let size=0;
-    req.on('data',chunk=>{size+=chunk.length;if(size<=12*1024*1024)chunks.push(chunk);});
-    req.on('end',()=>{
-      if(!size||size>12*1024*1024)return res.writeHead(413).end('Fatura dosyası en fazla 12 MB olabilir.');
-      const child=spawn(process.execPath,[path.join(root,'src','invoice-ocr.cjs')]);
-      let output='',errorMessage='';const timer=setTimeout(()=>{child.kill('SIGKILL');if(!res.headersSent)res.writeHead(504).end('Fatura okuma zaman aşımına uğradı. Satırları elle girebilirsiniz.');},90000);
-      child.stdout.on('data',chunk=>{output+=chunk;if(output.length>4*1024*1024)child.kill();});
-      child.stderr.on('data',chunk=>{errorMessage+=chunk.toString();});
-      child.on('error',()=>{clearTimeout(timer);if(!res.headersSent)res.writeHead(500).end('Fatura okuyucu başlatılamadı.');});
-      child.on('close',code=>{clearTimeout(timer);if(res.headersSent)return;if(code!==0)return res.writeHead(422).end(errorMessage.trim()||'Fatura okunamadı; bilgileri elle girebilirsiniz.');try{JSON.parse(output);}catch{return res.writeHead(422).end('Fatura okunamadı.');}res.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}).end(output);});
-      res.on('close',()=>{if(!res.writableEnded)child.kill('SIGKILL');});
-      child.stdin.on('error',()=>{});child.stdin.end(Buffer.concat(chunks));
-    });
-    return;
+    return handleOcr(req, res, { maxBytes: 12 * 1024 * 1024, timeoutMs: 90_000, permission: ['inventory.manage', 'scrap.manage'], command: process.execPath, args: [path.join(root, 'src', 'invoice-ocr.cjs')] });
   }
   if (requestPath === '/api/plate-ocr' && req.method === 'POST') {
-    if (rejectUntrustedOrigin(req, res)) return;
-    const chunks = []; let size = 0;
-    req.on('data', chunk => { size += chunk.length; if (size <= 8 * 1024 * 1024) chunks.push(chunk); });
-    req.on('end', () => {
-      if (!size || size > 8 * 1024 * 1024) return res.writeHead(413).end('Fotoğraf en fazla 8 MB olabilir.');
-      const command = process.platform === 'darwin' ? '/usr/bin/swift' : process.execPath;
-      const script = process.platform === 'darwin' ? 'plate-ocr.swift' : 'plate-ocr.cjs';
-      const child = spawn(command, [path.join(root, 'src', script)]);
-      let output = ''; let error = '';
-      const timer = setTimeout(() => { child.kill(); if (!res.headersSent) res.writeHead(504).end('Plaka okuma zaman aşımına uğradı. Plakayı elle yazabilirsiniz.'); }, 60000);
-      child.stdout.on('data', chunk => { output += chunk; }); child.stderr.on('data', chunk => { error += chunk; });
-      child.on('error', () => { clearTimeout(timer); if (!res.headersSent) res.writeHead(500).end('Plaka okuyucu başlatılamadı.'); });
-      child.on('close', code => { clearTimeout(timer); if (res.headersSent) return; if (code !== 0) return res.writeHead(422).end('Fotoğraftan plaka okunamadı. Yakından, net çekip tekrar deneyin.'); try { JSON.parse(output); } catch { return res.writeHead(422).end('Plaka okuma sonucu doğrulanamadı.'); } res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(output); });
-      child.stdin.on('error', () => {}); child.stdin.end(Buffer.concat(chunks));
-    });
-    return;
+    const command = process.platform === 'darwin' ? '/usr/bin/swift' : process.execPath;
+    const script = process.platform === 'darwin' ? 'plate-ocr.swift' : 'plate-ocr.cjs';
+    return handleOcr(req, res, { maxBytes: 8 * 1024 * 1024, timeoutMs: 60_000, permission: 'vehicles.manage', command, args: [path.join(root, 'src', script)] });
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end();
   const safePath = requestPath === '/' ? '/index.html' : requestPath;
@@ -161,6 +239,8 @@ const port = Number(process.env.PORT || 4173);
 const applicationServer = useHttps
   ? https.createServer({ cert: fs.readFileSync(tlsCertPath), key: fs.readFileSync(tlsKeyPath) }, requestHandler)
   : http.createServer(requestHandler);
+applicationServer.requestTimeout = 130_000;
+applicationServer.headersTimeout = 20_000;
 
 applicationServer.listen(port, host, () => {
   const scheme = useHttps ? 'https' : 'http';

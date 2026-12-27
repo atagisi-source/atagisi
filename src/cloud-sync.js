@@ -10,6 +10,9 @@
   const cloudManagedKey = 'rehberOtoAkuTakip.cloudManaged';
   const syncedSnapshotKey = 'rehberOtoAkuTakip.cloudSyncedSnapshotHash';
   state.syncedHash = localStorage.getItem(syncedSnapshotKey);
+  const syncMetaKey = 'rehberOtoAkuTakip.cloudSyncMeta';
+  let syncMeta = {};
+  try { syncMeta = JSON.parse(localStorage.getItem(syncMetaKey) || '{}') || {}; } catch {}
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const counts = summary => `${summary.models} modeller · ${summary.batteryUnits} seri numaralı akü · ${summary.customers} müşteri · ${summary.sales} satış · ${summary.suppliers} tedarikçi`;
   const stateCounts = snapshot => {
@@ -87,7 +90,12 @@
     document.body.classList.remove('auth-gate-open');
   };
   const status = (name, extra = {}) => {
-    app.setCloudStatus({ state: name, email: state.session?.user?.email || '', revision: state.revision, ...extra });
+    if (name === 'connected') syncMeta.lastSuccessfulAt = new Date().toISOString();
+    if (name === 'conflict') syncMeta.lastFailedAt = new Date().toISOString();
+    try { localStorage.setItem(syncMetaKey, JSON.stringify({ lastSuccessfulAt: syncMeta.lastSuccessfulAt || '', lastFailedAt: syncMeta.lastFailedAt || '' })); } catch {}
+    let localChangesPending = name === 'syncing';
+    try { if (state.syncedHash && !localMatchesSyncedSnapshot()) localChangesPending = true; } catch {}
+    app.setCloudStatus({ state: name, email: state.session?.user?.email || '', revision: state.revision, lastSuccessfulAt: syncMeta.lastSuccessfulAt || '', lastFailedAt: syncMeta.lastFailedAt || '', localChangesPending, remoteUpdatesPending: name === 'remote-changed', ...extra });
     if (['connected', 'syncing', 'remote-changed', 'conflict'].includes(name)) closeAuthGate();
   };
   const modal = (title, html, { locked = false } = {}) => {

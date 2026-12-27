@@ -847,7 +847,7 @@
     const supplierReceivable=supplierBalances.reduce((sum,value)=>sum+Math.max(0,-value),0);
     const openWorkOrders=db.workOrders.filter(order=>!['completed','cancelled'].includes(order.stage)).length;
     const todayKey=today(),todayActivities=[...db.workOrders.filter(order=>order.date===todayKey&&order.stage!=='cancelled'),...db.appointments.filter(appointment=>String(appointment.startAt||'').slice(0,10)===todayKey&&appointment.status!=='İptal')],todayVehicles=new Set(todayActivities.map(record=>record.vehicleId?`vehicle:${record.vehicleId}`:record.customerId?`customer:${record.customerId}`:record.id)).size;
-    const lowModels = canViewPage('inventory')?db.models.filter(m => stockItems(m.id).length <= n(m.reorderLevel)):[];
+    const lowModels = canViewPage('inventory')?db.models.filter(m => stockItems(m.id).length <= n(m.reorderLevel)).sort((a,b)=>stockItems(a.id).length-stockItems(b.id).length||String(a.code||'').localeCompare(String(b.code||''),'tr')):[];
     const pendingDeliveryUnits=canViewPage('suppliers')?db.pendingPurchases.filter(p=>p.status!=='cancelled').reduce((sum,p)=>sum+pendingRemaining(p),0):0;
     const warrantyCheckDate=today();
     const warrantySoon=canViewPage('warranty')?db.sales.filter(s=>warrantyIsActive(s)&&s.warrantyEnd>=warrantyCheckDate&&s.warrantyEnd<=addCalendarDays(warrantyCheckDate,30)).length:0;
@@ -856,7 +856,6 @@
     const overdueCustomerAmount=canViewPage('customers')?db.customers.reduce((sum,record)=>{const age=customerAging(record.id);return sum+age.d1_30+age.d31_60+age.d61_plus;},0):0;
     const overdueSupplierAmount=canViewPage('suppliers')?db.suppliers.reduce((sum,record)=>{const age=supplierAging(record.id);return sum+age.d1_30+age.d31_60+age.d61_plus;},0):0;
     const attention=[
-      lowModels.length?{title:'Minimum stok uyarısı',detail:lowModels.length+' model alt sınırda veya altında.',count:lowModels.length,view:'inventory'}:null,
       agedStockUnits?{title:'Yaşlanan stok',detail:agedStockUnits+' akü 90 gündür stokta.',count:agedStockUnits,view:'inventory'}:null,
       pendingDeliveryUnits?{title:'Teslim bekleyen ürün',detail:pendingDeliveryUnits+' adet henüz stoğa alınmadı.',count:pendingDeliveryUnits,view:'suppliers'}:null,
       customersWithDebt?{title:'Tahsilat bekleyen cari',detail:customersWithDebt+' müşteride açık borç var.',count:customersWithDebt,view:'customers'}:null,
@@ -912,7 +911,7 @@
         <section class="panel"><div class="panel-header"><h3>Son satışlar</h3><button class="btn small outline" data-view="sales">Tümünü gör</button></div>
           <div class="table-wrap"><table><thead><tr><th>Tarih</th><th>Seri no</th><th>Müşteri</th><th class="right">Tutar</th></tr></thead><tbody>${recentSales.length ? recentSales.map(s => { const i = db.items.find(x => x.id === s.itemId); return `<tr><td>${date(s.date)}</td><td class="strong">${esc(i?.serial || '—')}</td><td>${esc(customer(s.customerId)?.name || '—')}</td><td class="right strong">${money(n(s.price)+n(s.catalogTotal))}</td></tr>`; }).join('') : `<tr><td colspan="4">${empty('Henüz satış yok.', '')}</td></tr>`}</tbody></table></div>
         </section>`:''}
-        ${canViewPage('inventory')?`<section class="panel"><div class="panel-header"><h3>Stok uyarıları</h3><span>${lowModels.length} model</span></div><div class="panel-body"><div class="summary-list">${lowModels.length ? lowModels.map(m => `<div class="summary-row"><div><strong>${esc(m.code)}</strong><br><span>${esc(m.name)}</span></div><div class="right"><span class="tag ${stockItems(m.id).length ? 'returned' : 'defective'}">${stockItems(m.id).length} adet</span><br><span>Alt sınır: ${m.reorderLevel}</span></div></div>`).join('') : '<div class="muted">Tüm modeller minimum stok seviyesinin üzerinde.</div>'}</div></div></section>`:''}
+        ${canViewPage('inventory')?`<section class="panel dashboard-stock-alerts"><div class="panel-header"><div><h3>Stok uyarıları</h3><span>${lowModels.length ? lowModels.length+' model alt sınırda veya altında' : 'Tüm modeller alt sınırın üzerinde'}</span></div>${lowModels.length?'<button class="btn small outline" data-view="inventory">Tümünü gör</button>':''}</div><div class="panel-body"><div class="summary-list">${lowModels.length ? lowModels.slice(0,3).map(m => `<div class="summary-row"><div><strong>${esc(m.code)}</strong><br><span>${esc(m.name)}</span></div><div class="right"><span class="tag ${stockItems(m.id).length ? 'returned' : 'defective'}">${stockItems(m.id).length} adet</span><br><span>Alt sınır: ${m.reorderLevel}</span></div></div>`).join('') : '<div class="muted">Tüm modeller minimum stok seviyesinin üzerinde.</div>'}</div></div></section>`:''}
       </div>
       ${canViewPage('reports')?`<section class="panel"><div class="panel-header"><h3>Son işlemler</h3><span>İz kayıtları</span></div><div class="panel-body"><div class="summary-list">${db.audit.slice(0, 5).map(x => `<div class="summary-row"><div>${esc(x.message)}</div><span>${date(x.date)}</span></div>`).join('')}</div></div></section>`:''}</div>`);
   }

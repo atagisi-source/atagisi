@@ -141,11 +141,13 @@
 
   function friendlyAuthError(error, mode = 'login') {
     const message=String(error?.message||'').toLocaleLowerCase('en-US');
+    const code=String(error?.code||'').toLocaleLowerCase('en-US');
     if(/invalid login credentials|invalid email or password/.test(message))return 'E-posta veya parola doğru değil. Tekrar kontrol edin.';
     if(/email not confirmed|email confirmation/.test(message))return 'E-posta doğrulaması bekleniyor. Gelen kutunuzdaki doğrulama bağlantısını açın.';
     if(/already registered|user already exists/.test(message))return 'Bu e-posta ile hesap zaten var. Giriş yapmayı deneyin.';
     if(/password.*(short|characters|length)|at least 8/.test(message))return 'Parola en az 8 karakter olmalı.';
-    if(/rate limit|too many requests/.test(message))return 'Çok fazla deneme yapıldı. Birkaç dakika sonra yeniden deneyin.';
+    if(code==='over_email_send_rate_limit'||/email rate limit exceeded/.test(message))return 'E-posta gönderim sınırına ulaşıldı. Yeni aktivasyon e-postası istemeyin; gelen kutusu ve gereksiz klasörünü kontrol edin, daha sonra tek sefer deneyin.';
+    if(/rate limit|too many requests/.test(message))return 'Kısa sürede çok fazla deneme yapıldı. Bir süre bekleyip tek seferde yeniden deneyin.';
     if(/network|fetch|timeout|failed to connect|load failed/.test(message))return 'Bağlantı kurulamadı. İnternetinizi kontrol edip yeniden deneyin.';
     return mode==='register'?'Hesap oluşturulamadı. E-posta ve davet bilgilerini kontrol edin.':'Giriş yapılamadı. Bilgileri kontrol edip yeniden deneyin.';
   }
@@ -223,7 +225,7 @@
         const { data, error } = await state.client.auth.signUp({email:String(form.get('email')).trim(),password});
         if(error)throw error;
         if(data.session){try{await acceptPendingInvite(data.session);}catch(acceptError){authFeedback(registerForm,'Hesap açıldı ancak davet etkinleştirilemedi. Kodu kontrol edin veya yöneticinizden yeni davet isteyin.','error');}await handleSession(data.session);}
-        if(data.session&&state.row)closeModal();else{button.disabled=false;button.textContent='Personel hesabı oluştur';authFeedback(registerForm,data.session?'Hesap açıldı. Davet etkinleştirme durumu kontrol ediliyor.':'Hesap oluşturuldu; davet henüz kabul edilmedi. E-posta doğrulama bağlantısı geldiyse açın. Sonra “Girişe dön” düğmesine basıp davet edilen e-posta ve yeni parolanızla giriş yapın.');}
+        if(data.session&&state.row)closeModal();else{button.disabled=true;button.textContent=data.session?'Davet doğrulanıyor…':'E-posta onayı bekleniyor';authFeedback(registerForm,data.session?'Hesap açıldı; davet kabulü doğrulanıyor. Bu düğmeye tekrar basmayın.':'Hesap oluşturuldu; davet henüz kabul edilmedi. E-posta doğrulama bağlantısı geldiyse açın. Sonra “Girişe dön” düğmesine basıp davet edilen e-posta ve yeni parolanızla giriş yapın. Aktivasyonu tekrar göndermeyin.');}
       } catch(error){button.disabled=false;button.textContent='Personel hesabı oluştur';authFeedback(registerForm,friendlyAuthError(error,'register'),'error');}
     });
   }

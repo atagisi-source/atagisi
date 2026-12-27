@@ -264,6 +264,8 @@
     const recoveryConfirm=root.querySelector('#cloud-recovery-confirm');
     const recoveryPasswordHelp=root.querySelector('#cloud-recovery-password-help');
     const recoveryConfirmHelp=root.querySelector('#cloud-recovery-confirm-help');
+    const recoverySubmit=root.querySelector('#cloud-password-recovery-form button[type="submit"]');
+    let recoverySubmitting=false;
     const updateRecoveryHints=()=>{
       const password=recoveryPassword.value,confirmation=recoveryConfirm.value;
       const tooShort=password.length>0&&password.length<8;
@@ -276,11 +278,12 @@
       recoveryConfirm.setAttribute('aria-invalid',String(mismatch));
     };
     [recoveryPassword,recoveryConfirm].forEach(input=>input.addEventListener('input',()=>{recoveryForm.querySelector('.auth-feedback')?.remove();updateRecoveryHints();}));
-    recoveryForm.addEventListener('submit',async event=>{
-      event.preventDefault();const form=event.currentTarget,values=new FormData(form),password=String(values.get('password')),confirmPassword=String(values.get('confirmPassword')),button=form.querySelector('button[type="submit"]');form.querySelector('.auth-feedback')?.remove();
+    const handleRecoverySubmit=async event=>{
+      event.preventDefault();if(recoverySubmitting)return;
+      const form=recoveryForm,values=new FormData(form),password=String(values.get('password')),confirmPassword=String(values.get('confirmPassword')),button=recoverySubmit;form.querySelector('.auth-feedback')?.remove();
       if(password.length<8){const feedback=authFeedback(form,'Yeni parola en az 8 karakter olmalı.','error');form.prepend(feedback);root.querySelector('#cloud-recovery-password').focus();return;}
       if(password!==confirmPassword){const feedback=authFeedback(form,'Parolalar eşleşmiyor. İki alanı aynı girin.','error');form.prepend(feedback);root.querySelector('#cloud-recovery-confirm').focus();return;}
-      button.disabled=true;button.textContent='Güncelleniyor…';
+      recoverySubmitting=true;button.disabled=true;button.setAttribute('aria-busy','true');button.textContent='Güncelleniyor…';
       const progress=authFeedback(form,'Parolanız güvenli biçimde güncelleniyor…');form.prepend(progress);
       let timeoutId;
       try {
@@ -302,11 +305,13 @@
           finish.addEventListener('click',()=>{state.passwordRecoveryActive=false;state.session=null;state.seenSession='';state.loadingFor='';openLogin('İşlemin sonucu doğrulanamadı. Bir dakika sonra yeni parolanızla giriş yapın.',true);});
           actions?.append(finish);
         } else {
-          button.disabled=false;button.textContent='Parolayı güncelle';const feedback=authFeedback(form,friendlyAuthError(error),'error');form.prepend(feedback);
+          recoverySubmitting=false;button.disabled=false;button.removeAttribute('aria-busy');button.textContent='Parolayı güncelle';const feedback=authFeedback(form,friendlyAuthError(error),'error');form.prepend(feedback);
         }
       }
       finally{clearTimeout(timeoutId);}
-    });
+    };
+    recoveryForm.addEventListener('submit',handleRecoverySubmit);
+    recoverySubmit.addEventListener('click',handleRecoverySubmit);
   }
 
   function openInviteActivation() {

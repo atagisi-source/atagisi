@@ -70,6 +70,22 @@ test('ana ekran finans ve stok detaylarını yalnız ilgili görüntüleme izni 
   a.currentUser.permissions = Object.fromEntries(['cash.view', 'customers.view', 'suppliers.view', 'inventory.view', 'scrap.view', 'workorders.view', 'appointments.view', 'warranty.view', 'reports.view'].map(key => [key, false]));
   const html = a.dashboardView();
   assert.match(html, /Finans özeti için size verilmiş görüntüleme izni yok/);
+  assert.match(html, /Randevu özeti bu hesaba açık değil/);
   for (const label of ['Kasa / banka bakiyesi', 'Müşterilerden alacak', 'Tedarikçilere borç', 'Stoktaki akü maliyeti', 'Şahsi ödeme carilerine borç', 'Tahmini hurda geliri']) assert.equal(html.includes(label), false, label);
   assert.equal(html.includes('Açık iş emri'), false);
+});
+
+test('bugün boşsa günlük takip sıradaki randevuyu gösterir; hiç randevu yoksa takvim bağlantısını korur', () => {
+  const a = app();
+  a.db.appointments.push({ id: 'next-appointment', startAt: '2099-01-02T09:30', status: 'Planlandı', customerName: 'Örnek müşteri', vehiclePlate: '34ABC123', module: 'general' });
+  const upcoming = a.dashboardView();
+  assert.match(upcoming, /Sıradaki randevu/);
+  assert.match(upcoming, /Örnek müşteri/);
+  assert.match(upcoming, /02\.01\.2099/);
+  assert.match(upcoming, /Randevu takvimi/);
+  a.db.appointments = [];
+  const empty = a.dashboardView();
+  assert.match(empty, /Randevular/);
+  assert.match(empty, /Bugün ve sonrasında planlı randevu yok/);
+  assert.match(empty, /Randevu takvimi/);
 });

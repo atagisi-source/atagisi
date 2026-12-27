@@ -152,16 +152,17 @@ test('parola yenileme isteği süresiz yüklenmez ve belirsiz sonucu güvenle a�
   assert.match(cloud, /Parola değişikliği tamamlanmış olabilir/);
   assert.match(cloud, /Bir dakika bekleyin, sonra yeni parolanızla giriş yapın/);
   assert.match(cloud, /finish\.textContent='Giriş ekranına dön'/);
-  assert.match(index, /src\/cloud-sync\.js\?v=23/);
-  assert.match(worker, /rehber-oto-shell-v66/);
-  assert.match(worker, /\/src\/cloud-sync\.js\?v=23/);
+  assert.match(index, /src\/cloud-sync\.js\?v=24/);
+  assert.match(worker, /rehber-oto-shell-v67/);
+  assert.match(worker, /\/src\/cloud-sync\.js\?v=24/);
   assert.match(cloud, /code==='same_password'/);
   assert.match(cloud, /mevcut parolanızla aynı\. Farklı bir parola seçin/);
   assert.match(cloud, /Parolalar eşleşmiyor\. İki alanı aynı girin/);
   assert.match(cloud, /aria-invalid/);
   assert.match(index, /styles\.css\?v=20261229-auth-feedback-6/);
   assert.match(worker, /\/src\/styles\.css\?v=20261229-auth-feedback-6/);
-  assert.match(cloud, /recoverySubmit\.addEventListener\('click',handleRecoverySubmit\)/);
+  assert.match(cloud, /recoverySubmit\.addEventListener\('pointerup',activateRecoverySubmit\)/);
+  assert.match(cloud, /recoverySubmit\.addEventListener\('click',activateRecoverySubmit\)/);
   assert.match(cloud, /recoverySubmitting=true;button\.disabled=true/);
 });
 

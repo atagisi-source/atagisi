@@ -266,6 +266,7 @@
     const recoveryConfirmHelp=root.querySelector('#cloud-recovery-confirm-help');
     const recoverySubmit=root.querySelector('#cloud-password-recovery-form button[type="submit"]');
     let recoverySubmitting=false;
+    let recoveryLastPointerActivation=0;
     const updateRecoveryHints=()=>{
       const password=recoveryPassword.value,confirmation=recoveryConfirm.value;
       const tooShort=password.length>0&&password.length<8;
@@ -311,7 +312,13 @@
       finally{clearTimeout(timeoutId);}
     };
     recoveryForm.addEventListener('submit',handleRecoverySubmit);
-    recoverySubmit.addEventListener('click',handleRecoverySubmit);
+    const activateRecoverySubmit=event=>{
+      if(event.type==='click'&&Date.now()-recoveryLastPointerActivation<600){event.preventDefault();return;}
+      if(event.type==='pointerup')recoveryLastPointerActivation=Date.now();
+      void handleRecoverySubmit(event);
+    };
+    recoverySubmit.addEventListener('pointerup',activateRecoverySubmit);
+    recoverySubmit.addEventListener('click',activateRecoverySubmit);
   }
 
   function openInviteActivation() {

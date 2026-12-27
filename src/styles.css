@@ -783,6 +783,23 @@ body.auth-gate-open { overflow: hidden; }
 .whatsapp-consent { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid #c9d6e1; border-radius: 9px; background: #f7fbff; color: var(--ink); font-size: .8rem; line-height: 1.45; }
 .whatsapp-consent input { flex: 0 0 auto; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--blue); }
 .appointment-whatsapp-link { display: flex; justify-content: center; text-decoration: none; }
+.market-report-list { display: grid; }
+.market-report-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 15px 18px; border-top: 1px solid var(--line); }
+.market-report-row p { margin: 5px 0; color: var(--muted); line-height: 1.5; white-space: pre-wrap; }
+.market-report-row small { color: var(--muted); }
+.market-report-actions { display: flex; flex: 0 0 auto; gap: 7px; }
+.market-report-detail { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #f7fbff; }
+.market-report-detail h4 { margin: 0 0 8px; color: var(--navy); }
+.market-report-detail p { margin: 0; line-height: 1.55; white-space: pre-wrap; }
+.market-report-detail ul { margin: 0; padding-left: 20px; line-height: 1.7; overflow-wrap: anywhere; }
+.market-report-modal .modal { max-height: calc(100dvh - 24px); }
+@media (max-width: 620px) {
+  .market-report-row { flex-direction: column; }
+  .market-report-actions { width: 100%; }
+  .market-report-actions .btn { flex: 1 1 auto; min-height: 42px; }
+  .market-report-modal.modal-backdrop { padding: 10px; }
+  .market-report-modal .modal { width: 100%; max-height: calc(100dvh - 20px); }
+}
 @media (max-width: 620px) {
   .modal-backdrop.appointment-modal { padding: calc(8px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom)); }
   .appointment-modal .modal { display: flex; flex-direction: column; width: 100%; height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow: hidden; }

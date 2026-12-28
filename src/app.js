@@ -2177,6 +2177,26 @@
     db.items=db.items.filter(i=>i.purchaseInvoiceId!==id);db.purchaseInvoices=db.purchaseInvoices.filter(i=>i.id!==id);addAudit('reversal',`${invoice.invoiceNo} alış faturası geri alındı: ${reason.trim()}`);save();toast('Fatura ve bağlı stok kayıtları geri alındı.');
   }
 
+  function convertInvoiceItemToPending(itemId){
+    if(!canPerform('inventory','undo')||!canPerform('suppliers','undo')||!canPerform('suppliers','create'))return toast('Eksik teslimatı bekleyene çevirmek için stok geri alma ve tedarikçi oluşturma yetkileri gerekli.',true);
+    db=load();const item=db.items.find(row=>row.id===itemId),invoice=item?.purchaseInvoiceId&&db.purchaseInvoices.find(row=>row.id===item.purchaseInvoiceId);
+    if(!item||!invoice)return toast('Alış faturası veya seri kaydı bulunamadı.',true);
+    const invoiceItems=db.items.filter(row=>row.purchaseInvoiceId===invoice.id);
+    if(invoice.itemIds.length!==1||invoiceItems.length!==1||invoiceItems[0].id!==item.id)return toast('Bu işlem yalnız tek akülü faturada kullanılabilir. Çok ürünlü faturayı geri alıp teslim alınan satırları yeniden kaydedin; eksik ürün için ayrıca bekleyen kayıt açın.',true);
+    if((invoice.priceDifferences||[]).length||item.status!=='stock'||db.sales.some(row=>row.itemId===item.id)||db.warrantyCases.some(row=>row.itemId===item.id)||db.returns.some(row=>row.itemId===item.id)||item.pendingPurchaseId||db.pendingPurchases.some(row=>(row.receivedItemIds||[]).includes(item.id)))return toast('Seri hareket gördüğü, eşleştirildiği veya fatura fiyat farkı bulunduğu için eksik teslimata çevrilemez.',true);
+    if(!supplier(item.supplierId)||!model(item.modelId))return toast('Ürün modeli veya tedarikçisi bulunamadı.',true);
+    const reason=prompt(`${invoice.invoiceNo} · ${item.serial} için teslim edilmedi gerekçesini yazın:`);if(reason===null)return;if(!reason.trim())return toast('Gerekçe gereklidir.',true);
+    if(!confirm(`${invoice.invoiceNo} faturası ve ${item.serial} stok kaydı geri alınacak; ${money(item.costPrice)} tutar tedarikçi borcundan düşecek ve ürün bekleyen kayda alınacak. Bu ürün fiilen teslim edilmedi mi?`))return;
+    try{
+      db=load();const currentItem=db.items.find(row=>row.id===itemId),currentInvoice=currentItem?.purchaseInvoiceId&&db.purchaseInvoices.find(row=>row.id===currentItem.purchaseInvoiceId),currentItems=currentInvoice&&db.items.filter(row=>row.purchaseInvoiceId===currentInvoice.id);
+      if(!currentItem||currentInvoice?.id!==invoice.id||currentItems?.length!==1||currentItem.status!=='stock'||(currentInvoice.priceDifferences||[]).length||currentItem.pendingPurchaseId)throw Error('Fatura veya seri kaydı değişti. Listeyi yenileyip yeniden deneyin.');
+      const at=new Date().toISOString(),actor=currentUser.name||'Kullanıcı',savedInvoice=structuredClone(currentInvoice),savedItem=structuredClone(currentItem),pending={id:uid('pending'),supplierId:currentItem.supplierId,modelId:currentItem.modelId,quantity:1,amount:n(currentItem.costPrice),date:currentInvoice.date,status:'pending',receivedItemIds:[],note:`Eksik teslimat · ${currentInvoice.invoiceNo} · ${reason.trim()}`};
+      db.reversals.push({id:uid('reversal'),type:'purchase_invoice_missing_delivery',record:savedInvoice,items:[savedItem],reason:reason.trim(),label:currentInvoice.invoiceNo,actor,at});
+      db.items=db.items.filter(row=>row.purchaseInvoiceId!==currentInvoice.id);db.purchaseInvoices=db.purchaseInvoices.filter(row=>row.id!==currentInvoice.id);db.pendingPurchases.push(pending);
+      addAudit('purchase_invoice_missing_delivery',`${currentInvoice.invoiceNo} · ${savedItem.serial} faturadan geri alındı ve 1 adet teslim bekleyene taşındı: ${reason.trim()}`);save();toast('Ürün bekleyen kayda taşındı. Sonraki faturada “Alış faturasıyla eşleştir” seçin.');
+    }catch(error){toast(error.message||'Eksik teslimat bekleyene çevrilemedi.',true);}
+  }
+
   async function invoiceOCRFile(file) {
     const isHeic = /\.(?:heic|heif)$/i.test(file.name) || /^image\/(?:heic|heif)$/i.test(file.type || '');
     if (!isHeic) return file;
@@ -2762,7 +2782,7 @@
       if(panel){
         const headerRow=$('thead tr',panel),rows=$$('tbody tr',panel),creditItems=db.items.filter(item=>item.purchasePayment==='credit'),handledInvoices=new Set();
         if(headerRow){const actionHeader=document.createElement('th');actionHeader.textContent='İşlem';headerRow.append(actionHeader);}
-        const note=document.createElement('div');note.className='form-note';note.textContent='Faturaya bağlı hareket doğrudan silinmez. Geri alma, faturanın tüm stok ve cari etkisini gerekçeli olarak ters çevirir.';$('.panel-header',panel)?.after(note);
+        const note=document.createElement('div');note.className='form-note';note.textContent='Faturaya bağlı hareket doğrudan silinmez. Tek ürünlü faturada teslim edilmeyen ürünü “Eksik teslimatı bekleyene çevir” ile stok ve cari etkisini geri alıp takibe taşıyın; yeni faturayla eşleştirin veya bekleyeni iptal edin.';$('.panel-header',panel)?.after(note);
         creditItems.forEach((item,index)=>{
           const row=rows[index];if(!row)return;const cell=document.createElement('td');row.append(cell);
           const invoice=item.purchaseInvoiceId&&db.purchaseInvoices.find(record=>record.id===item.purchaseInvoiceId);
@@ -2770,6 +2790,8 @@
           handledInvoices.add(invoice.id);
           const button=document.createElement('button');button.type='button';button.className='btn small danger';button.textContent='Faturayı geri al';button.title='Faturanın tüm stok ve cari etkisi gerekçeyle geri alınır.';cell.append(button);
           button.addEventListener('click',()=>{if(!canPerform('suppliers','undo'))return toast('Tedarikçi hareketini geri alma yetkiniz yok.',true);if(!canPerform('inventory','undo'))return toast('Faturaya bağlı stok hareketini geri alma yetkiniz yok.',true);undoPurchaseInvoice(invoice.id);});
+          const invoiceItems=db.items.filter(candidate=>candidate.purchaseInvoiceId===invoice.id),eligibleForPending=invoice.itemIds.length===1&&invoiceItems.length===1&&invoiceItems[0].id===item.id&&item.status==='stock'&&!item.pendingPurchaseId&&!db.sales.some(sale=>sale.itemId===item.id)&&!db.warrantyCases.some(warranty=>warranty.itemId===item.id)&&!(invoice.priceDifferences||[]).length;
+          if(eligibleForPending&&canPerform('suppliers','create')){const pendingButton=document.createElement('button');pendingButton.type='button';pendingButton.className='btn small outline';pendingButton.textContent='Eksik teslimatı bekleyene çevir';pendingButton.title='Tek ürünlü faturayı gerekçeli geri alır, ürünü bekleyen kayda taşır ve stok/cari tutarını düzeltir.';cell.append(pendingButton);pendingButton.addEventListener('click',()=>convertInvoiceItemToPending(item.id));}
         });
       }
     }

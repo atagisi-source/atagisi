@@ -6,7 +6,7 @@ const path = require('node:path');
 
 function app() {
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
-  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; globalThis.testApi = { db, currentUser, dashboardView, getDb: () => db, save, resetEmpty, restoreReset, normalize, validateBackupCandidate, importBackupData, modelFields, modelDuplicate, balance, supplierBalance, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, recordPriceDifference, recordPriceDifferenceReceipt, reversePriceDifferenceReceipt, reversePriceDifference, priceDifferenceSettlement, currentItemGrossCost, currentSaleCost, supplierOpenDebts, undoPurchaseInvoice, recordSale, recordSaleBatch, recordQuickWorkOrder, appendInventoryConsumption, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeExpenseTotals, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, stockPlanning, suggestedSalePriceForMargin, findVartaStockModel, netProfitReport, appointmentCapacityState, activeServiceWorkOrders, appointmentDaySummary, appointmentMonthDates, setAppointmentCalendarDate, appointmentsView, setAppointmentDate: day => { appointmentSelectedDate = day; appointmentCalendarMonth = day.slice(0,7); }, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setQuery: value => { query = value; } };');
+  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; globalThis.testApi = { db, currentUser, dashboardView, getDb: () => db, save, resetEmpty, restoreReset, normalize, validateBackupCandidate, importBackupData, modelFields, modelDuplicate, balance, supplierBalance, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, markPurchaseInvoicePaid, recordPriceDifference, recordPriceDifferenceReceipt, reversePriceDifferenceReceipt, reversePriceDifference, priceDifferenceSettlement, currentItemGrossCost, currentSaleCost, supplierOpenDebts, undoPurchaseInvoice, recordSale, recordSaleBatch, recordQuickWorkOrder, appendInventoryConsumption, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeExpenseTotals, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, stockPlanning, suggestedSalePriceForMargin, findVartaStockModel, netProfitReport, appointmentCapacityState, activeServiceWorkOrders, appointmentDaySummary, appointmentMonthDates, setAppointmentCalendarDate, appointmentsView, setAppointmentDate: day => { appointmentSelectedDate = day; appointmentCalendarMonth = day.slice(0,7); }, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setQuery: value => { query = value; } };');
   assert.notEqual(instrumented, source);
   const values = new Map();
   const savedEvents = [];
@@ -135,6 +135,28 @@ test('fiyat farkı faturası özgün alış tutarını korur, satış maliyetini
   a.recordPriceDifferenceReceipt(priceInvoice.priceDifferences[0].id,{amount:'40.00',date:'2026-12-27',method:'transfer'});
   assert.equal(a.supplierBalance('karat'),-80);assert.equal(a.getDb().cashMovements.length,0);assert.equal(a.getDb().purchaseInvoices[0].priceDifferences[0].receivedAmount,40);
   a.reversePriceDifferenceReceipt(priceInvoice.priceDifferences[0].id,a.getDb().purchaseInvoices[0].priceDifferences[0].receipts[0].id);assert.equal(a.supplierBalance('karat'),-120);a.reversePriceDifference(priceInvoice.priceDifferences[0].id);assert.equal(a.supplierBalance('karat'),0);assert.equal(a.currentSaleCost(a.getDb().sales[0],'weightedAverageCostSnapshot',0),300);
+});
+
+test('ödenen vadeli fatura düzeltilirken eski fiyat farkı alacağı ürün maliyetine alınır',()=>{
+  const a=saleSetup();a.db.items=[];
+  const invoice=a.recordPurchaseInvoice({supplierId:'s',invoiceNo:'CASH-DIFF-1',date:'2026-12-24',payment:'credit',allocate:false,expected:{gross:200,discount:0,net:200,vat:40,total:240},lines:[{modelId:'m',quantity:2,unitPrice:100,gross:200,discountRate:0,discount:0,vatRate:20,vat:40,serials:'CASH-1\nCASH-2'}]});
+  const diff=a.recordPriceDifference({invoiceId:invoice.id,invoiceNo:'DIFF-1',date:'2026-12-25',netAmount:'20.00',vatRate:'20',settlementMode:'supplier_credit'});
+  a.save();const before=a.getDb();assert.equal(a.supplierBalance('s'),216);assert.equal(before.supplierCredits.length,1);
+  const beforeCosts=before.items.map(item=>a.currentItemGrossCost(item));a.markPurchaseInvoicePaid(invoice.id);
+  const after=a.getDb(),updated=after.purchaseInvoices[0],updatedDiff=updated.priceDifferences[0];
+  assert.equal(updated.payment,'paid');assert.ok(after.items.every(item=>item.purchasePayment==='paid'));
+  assert.equal(updatedDiff.id,diff.id);assert.equal(updatedDiff.settlementMode,'invoice_cost_reduction');assert.equal(a.priceDifferenceSettlement(updatedDiff).status,'Maliyete işlendi');assert.equal(a.priceDifferenceSettlement(updatedDiff).open,0);
+  assert.ok(after.supplierCredits[0].reversed);assert.equal(after.supplierCredits[0].reclassifiedToCost,true);assert.equal(a.supplierBalance('s'),0);
+  assert.deepEqual(after.items.map(item=>a.currentItemGrossCost(item)),beforeCosts);assert.equal(after.items.reduce((sum,item)=>sum+a.currentItemGrossCost(item),0),216);assert.ok(after.items.every(item=>item.costAdjustments.some(row=>row.priceDifferenceId===diff.id)));
+  assert.equal(after.cashMovements.length,0);assert.ok(after.audit.some(row=>row.type==='purchase_invoice_paid'));
+});
+
+test('yeni peşin fiyat farkı maliyete dağıtılır ve tedarikçi alacağı oluşturmaz',()=>{
+  const a=saleSetup();a.db.items=[];
+  const invoice=a.recordPurchaseInvoice({supplierId:'s',invoiceNo:'CASH-DIFF-2',date:'2026-12-24',payment:'credit',allocate:false,expected:{gross:100,discount:0,net:100,vat:20,total:120},lines:[{modelId:'m',quantity:1,unitPrice:100,gross:100,discountRate:0,discount:0,vatRate:20,vat:20,serials:'CASH-3'}]});
+  const diff=a.recordPriceDifference({invoiceId:invoice.id,invoiceNo:'DIFF-2',date:'2026-12-25',netAmount:'10.00',vatRate:'20',settlementMode:'invoice_cost_reduction'});
+  assert.equal(diff.settlementMode,'invoice_cost_reduction');assert.equal(a.getDb().supplierCredits.length,0);assert.equal(a.priceDifferenceSettlement(diff).status,'Maliyete işlendi');assert.equal(a.priceDifferenceSettlement(diff).open,0);
+  assert.equal(a.supplierBalance('s'),120);assert.equal(a.getDb().cashMovements.length,0);
 });
 
 test('iş emri ürünleri tamamlanırken stoktan bir kez düşer ve maliyet anlık görüntüsü saklanır',()=>{

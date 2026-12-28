@@ -59,7 +59,7 @@
   const isService = () => currentUser.role === 'service';
   const permissionSections = [
     { id:'dashboard', label:'Genel Bakış', view:'dashboard.view' },
-    { id:'inventory', label:'Stok ve seri numaraları', view:'inventory.view', manage:'inventory.manage', actions:['create','edit','delete','undo'] },
+    { id:'inventory', label:'Stok', view:'inventory.view', manage:'inventory.manage', actions:['create','edit','delete','undo'] },
     { id:'quick', label:'Hızlı satış', view:'quick.view', manage:'quick.manage', actions:['create'] },
     { id:'sales', label:'Satış geçmişi', view:'sales.view', manage:'sales.manage', actions:['create','edit','undo'] },
     { id:'customers', label:'Cariler', view:'customers.view', manage:'customers.manage', actions:['create','edit','delete'] },
@@ -105,7 +105,7 @@
     return hasPermission(`${id}.manage`);
   };
   const canManage = id => ['create','edit','delete','undo'].some(operation=>canPerform(id,operation));
-  const permissionLabels = { dashboard:'Genel Bakış', inventory:'Stok ve seri numaraları', quick:'Hızlı satış', sales:'Satış geçmişi', customers:'Cariler', suppliers:'Tedarikçiler', scrap:'Hurda ve depozito', vehicles:'Araçlar', services:'Yerinde hizmetler', products:'Ürün ve hizmetler', workorders:'İş emirleri', appointments:'Randevular', cash:'Kasa ve banka', warranty:'Garanti', reports:'Raporlar ve finans özetleri', settings:'Hesap ve ayarlar' };
+  const permissionLabels = { dashboard:'Genel Bakış', inventory:'Stok', quick:'Hızlı satış', sales:'Satış geçmişi', customers:'Cariler', suppliers:'Tedarikçiler', scrap:'Hurda ve depozito', vehicles:'Araçlar', services:'Yerinde hizmetler', products:'Ürün ve hizmetler', workorders:'İş emirleri', appointments:'Randevular', cash:'Kasa ve banka', warranty:'Garanti', reports:'Raporlar ve finans özetleri', settings:'Hesap ve ayarlar' };
   const permissionDependencies = { quick:['sales','customers','inventory'], sales:['customers','inventory'], inventory:['suppliers'], services:['customers','vehicles'], workorders:['customers','vehicles','products'], appointments:['customers','vehicles'], warranty:['sales','customers','inventory'] };
   function permissionsForRole(role, value={}) {
     const manual=value?.__manualPermissions===true;
@@ -775,7 +775,7 @@
         <div class="brand"><div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="4" y="6" width="16" height="14" rx="2.5"/><path d="M9 6V4h6v2M12 9l-2 4h3l-1 4 3-5h-3l1-3"/></svg></div><div><strong>Rehber Oto</strong><small>İşletme Yönetim Sistemi</small></div></div>
         <nav class="nav">
           ${nav('dashboard', 'Genel Bakış')}
-          ${nav('inventory', 'Stok ve Seri Numaraları')}
+          ${nav('inventory', 'Stok')}
           ${nav('quick', 'Hızlı Satış')}
           ${nav('sales', 'Satışlar')}
           ${nav('customers', 'Cariler ve Tahsilat')}

@@ -579,6 +579,36 @@
     addAudit('pending_receipt',`${serial} teslim alındı; ${money(amount)} tedarikçi hesabına işlendi. Önceki bakiye: ${money(before)}.`);
     return item;
   }
+  function linkPendingInvoiceItems(pendingId, itemIds) {
+    const pending=db.pendingPurchases.find(row=>row.id===pendingId);
+    const ids=[...new Set((itemIds||[]).map(String))];
+    if(!pending||pending.status==='cancelled'||!pendingRemaining(pending))throw Error('Açık teslim bekleyen ürün bulunamadı.');
+    if(!ids.length||ids.length>pendingRemaining(pending))throw Error(`Bekleyen miktarı kontrol edin. En fazla ${pendingRemaining(pending)} seri eşleştirilebilir.`);
+    const alreadyLinked=new Set(db.pendingPurchases.flatMap(row=>row.receivedItemIds||[]));
+    const items=ids.map(id=>db.items.find(row=>row.id===id));
+    for(const item of items){
+      if(!item||item.supplierId!==pending.supplierId||item.modelId!==pending.modelId||!item.purchaseInvoiceId)throw Error('Yalnız aynı tedarikçi ve modele ait, faturası kaydedilmiş seri numaraları eşleştirilebilir.');
+      if(!db.purchaseInvoices.some(invoice=>invoice.id===item.purchaseInvoiceId))throw Error('Serinin alış faturası bulunamadı; eşleştirme yapılmadı.');
+      if(item.pendingPurchaseId||alreadyLinked.has(item.id))throw Error('Seçilen seri başka bir bekleyen teslim kaydına bağlı.');
+    }
+    pending.receivedItemIds=[...(pending.receivedItemIds||[]),...ids];
+    items.forEach(item=>{item.pendingPurchaseId=pending.id;});
+    pending.status=pendingRemaining(pending)?'pending':'received';
+    const invoiceNumbers=[...new Set(items.map(item=>db.purchaseInvoices.find(invoice=>invoice.id===item.purchaseInvoiceId)?.invoiceNo).filter(Boolean))];
+    addAudit('pending_invoice_link',`${supplier(pending.supplierId)?.name||'Tedarikçi'} ${model(pending.modelId)?.code||'ürün'} teslimi ${ids.length} seriyle ${invoiceNumbers.join(', ')} alış faturasına bağlandı; stok ve cari tutarı yeniden yazılmadı.`);
+    return {pending,items,invoiceNumbers};
+  }
+  function unlinkPendingInvoiceItem(itemId, reason) {
+    const item=db.items.find(row=>row.id===itemId),pending=item?.pendingPurchaseId&&db.pendingPurchases.find(row=>row.id===item.pendingPurchaseId);
+    if(!item||!pending||!item.purchaseInvoiceId||!(pending.receivedItemIds||[]).includes(item.id))throw Error('Faturaya bağlı teslim eşleştirmesi bulunamadı.');
+    if(!String(reason||'').trim())throw Error('Gerekçe gereklidir.');
+    pending.receivedItemIds=pending.receivedItemIds.filter(id=>id!==item.id);
+    pending.status=pending.status==='cancelled'?'cancelled':'pending';
+    delete item.pendingPurchaseId;
+    db.reversals.push({id:uid('reversal'),type:'pending_invoice_unlink',record:{pendingPurchaseId:pending.id,item:structuredClone(item)},label:item.serial,reason:String(reason).trim(),actor:currentUser.name||'Yerel yönetici',at:new Date().toISOString()});
+    addAudit('reversal',`${item.serial} seri numaralı ürün ile bekleyen teslim bağlantısı kaldırıldı: ${String(reason).trim()}`);
+    return {pending,item};
+  }
   function balance(customerId) {
     const sales = db.sales.filter(x => x.customerId === customerId).reduce((sum, x) => sum + n(x.price) + n(x.catalogTotal), 0);
     const payments = db.payments.filter(x => x.customerId === customerId).reduce((sum, x) => sum + (x.type === 'collection' ? n(x.amount) : -n(x.amount)), 0);
@@ -2118,6 +2148,8 @@
     const reason=prompt('Fatura ve bağlı seri numaraları geri alınacak; varsa tedarikçi borcu azalacak. Gerekçe:');if(reason===null)return;if(!reason.trim())return toast('Gerekçe gereklidir.',true);
     if(!confirm(`${invoice.invoiceNo} faturası ve ${items.length} stok kaydı geri alınsın mı? Gerçek ödeme iptal edilmez.`))return;
     db.reversals.push({id:uid('reversal'),type:'purchase_invoice',record:structuredClone(invoice),items:structuredClone(items),reason:reason.trim(),label:invoice.invoiceNo,actor:currentUser.name,at:new Date().toISOString()});
+    const invoiceItemIds=new Set(items.map(item=>item.id));
+    for(const pending of db.pendingPurchases){if(!(pending.receivedItemIds||[]).some(itemId=>invoiceItemIds.has(itemId)))continue;pending.receivedItemIds=pending.receivedItemIds.filter(itemId=>!invoiceItemIds.has(itemId));if(pending.status!=='cancelled')pending.status='pending';}
     db.items=db.items.filter(i=>i.purchaseInvoiceId!==id);db.purchaseInvoices=db.purchaseInvoices.filter(i=>i.id!==id);addAudit('reversal',`${invoice.invoiceNo} alış faturası geri alındı: ${reason.trim()}`);save();toast('Fatura ve bağlı stok kayıtları geri alındı.');
   }
 
@@ -2588,9 +2620,25 @@
     $('[name="amount"]',root).addEventListener('input',preview);preview();
     $('#pending-receipt-form',root).addEventListener('submit',e=>{e.preventDefault();const f=getForm(e.currentTarget);try{db=load();const latest=db.pendingPurchases.find(x=>x.id===id);if(!latest||latest.supplierId!==p.supplierId||latest.modelId!==p.modelId||pendingRemaining(latest)!==shownRemaining||supplierBalance(p.supplierId)!==shownBalance||pendingReceiptEstimate(latest)!==defaultAmount)throw Error('Tedarikçi bakiyesi veya bekleyen ürün değişti. Pencereyi kapatıp yeniden açın.');const item=recordPendingReceipt(id,f);root.remove();save();toast(`${item.serial} stoğa alındı ve tedarikçi hesabına işlendi.`);}catch(error){toast(error.message||'Teslim kaydedilemedi.',true);}});
   }
+  function openPendingInvoiceLink(id){
+    if(!canPerform('suppliers','edit'))return toast('Bekleyen teslimi faturayla eşleştirme yetkiniz yok.',true);markNextModal('suppliers','edit');
+    const pending=db.pendingPurchases.find(row=>row.id===id);if(!pending||pending.status==='cancelled'||!pendingRemaining(pending))return toast('Açık teslim bekleyen ürün bulunamadı.',true);
+    const shownRemaining=pendingRemaining(pending),candidateItems=()=>db.items.filter(item=>item.supplierId===pending.supplierId&&item.modelId===pending.modelId&&item.purchaseInvoiceId&&!item.pendingPurchaseId&&!db.pendingPurchases.some(row=>(row.receivedItemIds||[]).includes(item.id))&&db.purchaseInvoices.some(invoice=>invoice.id===item.purchaseInvoiceId)).sort((a,b)=>String(b.purchaseDate||'').localeCompare(String(a.purchaseDate||'')));
+    const candidates=candidateItems(),invoiceFor=item=>db.purchaseInvoices.find(invoice=>invoice.id===item.purchaseInvoiceId);
+    const root=modal('Bekleyen ürünü alış faturasıyla eşleştir',`<form class="form" id="pending-invoice-link-form"><div class="form-note"><strong>${esc(supplier(pending.supplierId)?.name||'Tedarikçi')} · ${esc(model(pending.modelId)?.code||'Ürün')}</strong><br>${shownRemaining} adet bekliyor. Aşağıda aynı tedarikçi ve modele ait, faturası daha önce kaydedilmiş seriler listelenir. Eşleştirme stok veya cari tutarını yeniden oluşturmaz; yalnızca teslim takibini kapatır.</div>${candidates.length?`<div class="table-wrap"><table><thead><tr><th>Seç</th><th>Seri numarası</th><th>Alış faturası / tarih</th><th>Alış tutarı</th></tr></thead><tbody>${candidates.map(item=>{const invoice=invoiceFor(item);return `<tr><td><input type="checkbox" name="itemIds" value="${esc(item.id)}" aria-label="${esc(item.serial)} serisini eşleştir"></td><td><strong>${esc(item.serial)}</strong></td><td>${esc(invoice?.invoiceNo||item.purchaseInvoice||'—')}<br><span class="muted">${date(invoice?.date||item.purchaseDate)}</span></td><td>${money(item.costPrice)}</td></tr>`;}).join('')}</tbody></table></div><div id="pending-link-count" class="form-note" aria-live="polite">En fazla ${shownRemaining} seri seçebilirsiniz.</div>`:`<div class="empty-state"><strong>Eşleştirilecek alış kaydı bulunamadı.</strong><span>Önce sonraki sevkiyatın faturasını ve seri numaralarını Stok → Alış Faturası bölümünden kaydedin. Sonra bu ekrana dönüp eşleştirin.</span></div>`}<div class="form-actions"><button type="button" class="btn outline" data-close-modal>Vazgeç</button>${candidates.length?'<button class="btn primary">Seçili serileri eşleştir</button>':''}</div></form>`);
+    const updateCount=()=>{const count=$$('input[name="itemIds"]:checked',root).length,display=$('#pending-link-count',root);if(!display)return;display.textContent=`${count} seri seçildi · ${shownRemaining} adede kadar eşleştirilebilir.`;display.classList.toggle('danger-text',count>shownRemaining);};
+    $$('input[name="itemIds"]',root).forEach(input=>input.addEventListener('change',updateCount));
+    $('#pending-invoice-link-form',root).addEventListener('submit',event=>{event.preventDefault();const ids=$$('input[name="itemIds"]:checked',root).map(input=>input.value);try{db=load();const latest=db.pendingPurchases.find(row=>row.id===id);if(!latest||latest.supplierId!==pending.supplierId||latest.modelId!==pending.modelId||pendingRemaining(latest)!==shownRemaining)throw Error('Bekleyen kayıt değişti. Pencereyi kapatıp yeniden açın.');linkPendingInvoiceItems(id,ids);save();root.remove();toast(`${ids.length} seri bekleyen teslimle eşleştirildi; stok ve cari tutarı tekrarlanmadı.`);}catch(error){toast(error.message||'Fatura eşleştirilemedi.',true);}});
+  }
+  function unlinkPendingInvoiceReceipt(itemId){
+    if(!canPerform('suppliers','undo'))return toast('Teslim eşleştirmesini geri alma yetkiniz yok.',true);db=load();const item=db.items.find(row=>row.id===itemId),pending=item?.pendingPurchaseId&&db.pendingPurchases.find(row=>row.id===item.pendingPurchaseId);if(!item||!pending)return toast('Faturaya bağlı teslim eşleştirmesi bulunamadı.',true);
+    const reason=prompt('Bu seri alış faturasında ve stokta kalır; yalnızca bekleyen teslim bağlantısı kaldırılır. Gerekçe:');if(reason===null)return;if(!reason.trim())return toast('Gerekçe gereklidir.',true);if(!confirm(`${item.serial} seri numarasının bekleyen teslim bağlantısı kaldırılsın mı? Ürün ve fatura silinmez.`))return;
+    try{db=load();unlinkPendingInvoiceItem(itemId,reason);save();toast('Teslim bağlantısı kaldırıldı; ürün ve alış faturası korundu.');}catch(error){toast(error.message||'Bağlantı kaldırılamadı.',true);}
+  }
   function undoPendingReceipt(itemId){
     if(!canPerform('suppliers','undo'))return toast('Teslim kaydını geri alma yetkiniz yok.',true);db=load();const item=db.items.find(x=>x.id===itemId),p=item&&db.pendingPurchases.find(x=>x.id===item.pendingPurchaseId);
     if(!item||!p||!(p.receivedItemIds||[]).includes(item.id))return toast('Teslim kaydı bulunamadı.',true);
+    if(item.purchaseInvoiceId)return toast('Bu ürün bir alış faturasına bağlı. Ürünü silmeden yalnızca bekleyen teslim bağlantısını kaldırın.',true);
     if(item.status!=='stock'||saleForItem(item.id)||db.warrantyCases.some(c=>c.itemId===item.id)||db.reversals.some(r=>r.type==='sale'&&r.record.itemId===item.id))return toast('Satış veya garanti geçmişi bulunan teslim geri alınamaz.',true);
     const reason=prompt('Teslim geri alınacak, stoktan düşecek ve tedarikçi bakiyesi eski hâline dönecek. Gerekçe:');if(reason===null)return;if(!reason.trim())return toast('Gerekçe gerekli.',true);if(!confirm(`${item.serial} teslim kaydı geri alınsın mı?`))return;
     db.reversals.push({id:uid('reversal'),type:'pending_receipt',record:structuredClone(item),label:item.serial,reason:reason.trim(),actor:currentUser.name,at:new Date().toISOString()});db.items=db.items.filter(x=>x.id!==item.id);p.receivedItemIds=p.receivedItemIds.filter(x=>x!==item.id);p.status='pending';addAudit('reversal',`${item.serial} bekleyen ürün teslimi geri alındı.`);save();toast('Teslim geri alındı; ürün yeniden bekliyor.');
@@ -2651,6 +2699,26 @@
 
   function enhanceManagement() {
     if(activeView==='suppliers'){const panel=document.createElement('section');panel.className='panel';panel.innerHTML=`<div class="panel-header"><h3>Bekleyen ve teslim alınan ürünler</h3><span>Bekleyenler satılabilir stoğa dahil değildir</span></div><div class="table-wrap"><table><thead><tr><th>Tedarikçi</th><th>Model</th><th>Bekleyen / toplam</th><th>Sipariş tutarı</th><th>Açıklama</th><th>Durum / işlemler</th></tr></thead><tbody>${db.pendingPurchases.length?db.pendingPurchases.map(p=>{const remaining=pendingRemaining(p);return `<tr><td>${esc(supplier(p.supplierId)?.name||'—')}</td><td>${esc(model(p.modelId)?.code||'—')}</td><td>${remaining} / ${n(p.quantity)}</td><td>${money(p.amount)}${p.estimatedReceiptTotal!=null?`<br><span class="muted">Tahmini teslim: ${money(p.estimatedReceiptTotal)}</span>`:''}</td><td>${esc(p.note||'—')}${p.estimateNote?`<br><span class="muted">${esc(p.estimateNote)}</span>`:''}</td><td>${p.status==='cancelled'?'İptal':remaining?'Bekliyor':'Teslim alındı'} ${remaining&&p.status!=='cancelled'&&canPerform('suppliers','create')?`<button class="btn small primary" data-pending-receive="${esc(p.id)}">Teslim al</button>`:''}${remaining===n(p.quantity)&&p.status!=='cancelled'&&canPerform('suppliers','edit')?` <button class="btn small outline" data-pending-estimate="${esc(p.id)}">Tahmini düzelt</button>`:''}${(p.receivedItemIds||[]).map(id=>{const item=db.items.find(i=>i.id===id);return item?`<div>${esc(item.serial)} ${canPerform('suppliers','undo')?`<button class="btn small danger" data-undo-pending="${esc(item.id)}">Teslimi geri al</button>`:''}</div>`:''}).join('')}</td></tr>`;}).join(''):`<tr><td colspan="6">${empty('Bekleyen ürün yok.','')}</td></tr>`}</tbody></table></div>`;$('.content').append(panel);$$('[data-pending-receive]',panel).forEach(b=>b.addEventListener('click',()=>openPendingReceipt(b.dataset.pendingReceive)));$$('[data-pending-estimate]',panel).forEach(b=>b.addEventListener('click',()=>openPendingEstimate(b.dataset.pendingEstimate)));$$('[data-undo-pending]',panel).forEach(b=>b.addEventListener('click',()=>undoPendingReceipt(b.dataset.undoPending)));}
+    if(activeView==='suppliers'){
+      const panel=$$('.content section.panel').find(section=>section.querySelector('h3')?.textContent.trim()==='Bekleyen ve teslim alınan ürünler');
+      if(panel){
+        const rows=$$('tbody tr',panel);
+        db.pendingPurchases.forEach((pending,index)=>{
+          const row=rows[index],cell=row?.lastElementChild;if(!cell)return;
+          if(pending.status!=='cancelled'&&pendingRemaining(pending)>0&&canPerform('suppliers','edit')){
+            const linkButton=document.createElement('button');linkButton.type='button';linkButton.className='btn small outline';linkButton.textContent='Alış faturasıyla eşleştir';linkButton.dataset.pendingLink=pending.id;cell.append(linkButton);
+            linkButton.addEventListener('click',()=>openPendingInvoiceLink(linkButton.dataset.pendingLink));
+          }
+          for(const itemId of pending.receivedItemIds||[]){
+            const item=db.items.find(candidate=>candidate.id===itemId);if(!item?.purchaseInvoiceId)continue;
+            const invoice=db.purchaseInvoices.find(candidate=>candidate.id===item.purchaseInvoiceId),itemRow=[...cell.children].find(child=>child.tagName==='DIV'&&child.textContent.includes(item.serial));
+            if(invoice&&itemRow){const invoiceLabel=document.createElement('small');invoiceLabel.className='muted';invoiceLabel.textContent=` · Fatura ${invoice.invoiceNo} · ${date(invoice.date)}`;itemRow.append(invoiceLabel);}
+            const oldButton=$$('[data-undo-pending]',cell).find(button=>button.dataset.undoPending===item.id);oldButton?.remove();
+            if(canPerform('suppliers','undo')){const unlinkButton=document.createElement('button');unlinkButton.type='button';unlinkButton.className='btn small outline';unlinkButton.textContent='Fatura bağlantısını kaldır';unlinkButton.dataset.unlinkPendingInvoice=item.id;cell.append(unlinkButton);unlinkButton.addEventListener('click',()=>unlinkPendingInvoiceReceipt(unlinkButton.dataset.unlinkPendingInvoice));}
+          }
+        });
+      }
+    }
     if(activeView==='services'){const panel=document.createElement('section');panel.className='panel';panel.innerHTML=`<div class="panel-header"><h3>Saha bilgileri</h3></div><div class="panel-body"><div class="summary-list">${db.services.length?db.services.map(j=>{const c=customer(j.customerId),phone=String(c?.phone||'').replace(/[^+0-9]/g,'');const map=/^https:\/\//i.test(j.mapUrl||'')?`<a href="${esc(j.mapUrl)}" target="_blank" rel="noopener noreferrer">Haritayı aç</a>`:'';return `<div class="summary-row"><div><strong>${esc(c?.name||'—')} · ${esc(stageLabels[j.stage||'completed'])}</strong><br><span>${esc(j.location||'Konum yok')} · Görevli: ${esc(j.assignee||'—')} · Mesafe: ${esc(j.distanceKm||'—')} km · Varış: ${esc(j.estimatedArrival||'—')}</span></div><div>${phone?`<a href="tel:${esc(phone)}">Müşteriyi ara</a>`:''} ${map}</div></div>`;}).join(''):'<span class="muted">Yerinde hizmet kaydı yok.</span>'}</div></div>`;$('.content').append(panel);}
     if(activeView==='suppliers'){const panel=document.createElement('section');panel.className='panel';panel.innerHTML=`<div class="panel-header"><h3>Tedarikçi ödeme geçmişi</h3></div><div class="table-wrap"><table><thead><tr><th>Tarih</th><th>Tedarikçi</th><th>Açıklama</th><th>Tutar</th><th></th></tr></thead><tbody>${db.supplierPayments.length?[...db.supplierPayments].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).map(p=>`<tr><td>${date(p.date)}</td><td>${esc(supplier(p.supplierId)?.name||'—')}</td><td>${esc(p.note||'—')}${p.roundingAdjustment?`<br><span class="muted">${esc(supplierRoundingLabel(p.roundingAdjustment))} · kasa/bankaya yansımaz</span>`:''}</td><td>${money(p.amount)}</td><td>${canPerform('suppliers','undo')?`<button class="btn small danger" data-supplier-undo="${esc(p.id)}">Geri al</button>`:''}</td></tr>`).join(''):`<tr><td colspan="5">${empty('Ödeme kaydı yok.','')}</td></tr>`}</tbody></table></div>`;$('.content').append(panel);$$('[data-supplier-undo]',panel).forEach(b=>b.addEventListener('click',()=>reverseSupplierPayment(b.dataset.supplierUndo)));}
     if(activeView==='sales' && canPerform('sales','undo')){const button=document.createElement('button');button.className='btn outline';button.type='button';button.textContent='+ Satış iadesi';button.addEventListener('click',openSaleReturn);$('.view-heading .button-row').prepend(button);}

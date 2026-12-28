@@ -16,6 +16,8 @@ const files = [
   'src/barcode-camera.bundle.js',
   'src/cloud-sync.js',
   'src/invoice-core.js',
+  'src/recovery-intent.js',
+  'src/pwa-register.js',
   'src/supplier-ledger.js',
   'src/varta-catalog.js',
   'src/styles.css',

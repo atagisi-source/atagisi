@@ -44,13 +44,18 @@ test('stok önerisi satış hızını, eldeki stoğu, açık siparişi ve yaşla
 });
 
 test('hedef marj teklifi KDV ve iskontoyu ayırır; eksik maliyette hesap üretmez', () => {
-  const quote = app().suggestedSalePriceForMargin(100, 20, 10, 20);
+  const a = app();
+  const quote = a.suggestedSalePriceForMargin(100, 20, 10, 20);
   assert.ok(Math.abs(quote.listNet - 138.8888888889) < 1e-8);
   assert.ok(Math.abs(quote.listGross - 166.6666666667) < 1e-8);
   assert.equal(quote.saleNet, 125);
   assert.equal(quote.profit, 25);
-  assert.equal(app().suggestedSalePriceForMargin(null, 20, 0, 20), null);
-  assert.equal(app().suggestedSalePriceForMargin(100, 20, 0, 100), null);
+  assert.equal(a.suggestedSalePriceForMargin(null, 20, 0, 20), null);
+  assert.equal(a.suggestedSalePriceForMargin(100, 20, 0, 100), null);
+  assert.equal(a.suggestedSalePriceForMargin(1000, 20, 0, ''), null, 'boş alan fiyat önerisini kapalı tutar');
+  assert.equal(a.suggestedSalePriceForMargin(1000, 20, 0, null), null, 'boş değer bilinçli yüzde sıfır değildir');
+  assert.equal(a.suggestedSalePriceForMargin(1000, 20, 0, 0).listGross, 1200, 'bilinçli %0 KDV dahil maliyet fiyatını önerir');
+  assert.equal(a.suggestedSalePriceForMargin(1000, 20, 0, 20).listGross, 1500);
 });
 
 test('Varta eşleştirmesi başka markanın aynı N70 kodunu veya ETN değerini seçmez', () => {

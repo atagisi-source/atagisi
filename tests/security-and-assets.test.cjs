@@ -2,7 +2,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { spawn } = require('node:child_process');
+const net = require('node:net');
 const { createOcrAuthorizer, OcrRequestLimiter } = require('../src/ocr-security.cjs');
+const recoveryIntent = require('../src/recovery-intent.js');
 
 const root = path.join(__dirname, '..');
 const response = (ok, value) => ({ ok, json: async () => value });
@@ -68,10 +71,21 @@ test('supplier-ledger web/PWA/iPhone/static-server asset listeleri uyumlu', () =
   const worker = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const mobile = fs.readFileSync(path.join(root, 'scripts/build-mobile-assets.mjs'), 'utf8');
   const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  const pwa = fs.readFileSync(path.join(root, 'src/pwa-register.js'), 'utf8');
   assert.match(index, /src\/supplier-ledger\.js/);
   assert.match(worker, /\/src\/supplier-ledger\.js/);
   assert.match(mobile, /'src\/supplier-ledger\.js'/);
   assert.match(server, /'\/src\/supplier-ledger\.js'/);
+  assert.match(index, /src\/pwa-register\.js\?v=1/);
+  assert.match(worker, /\/src\/pwa-register\.js\?v=1/);
+  assert.match(mobile, /'src\/pwa-register\.js'/);
+  assert.match(server, /'\/src\/pwa-register\.js'/);
+  assert.doesNotMatch(index, /<script>\s*if\s*\(/);
+  assert.match(pwa, /navigator\.serviceWorker\.register/);
+  assert.match(index, /src\/recovery-intent\.js\?v=1/);
+  assert.match(worker, /\/src\/recovery-intent\.js\?v=1/);
+  assert.match(mobile, /'src\/recovery-intent\.js'/);
+  assert.match(server, /'\/src\/recovery-intent\.js'/);
   for (const pathName of ['src/app.js', 'src/cloud-sync.js', 'src/supplier-ledger.js', 'src/styles.css']) {
     assert.ok(fs.existsSync(path.join(root, pathName)), `${pathName} exists`);
   }
@@ -152,9 +166,9 @@ test('parola yenileme isteği süresiz yüklenmez ve belirsiz sonucu güvenle a�
   assert.match(cloud, /Parola değişikliği tamamlanmış olabilir/);
   assert.match(cloud, /Bir dakika bekleyin, sonra yeni parolanızla giriş yapın/);
   assert.match(cloud, /finish\.textContent='Giriş ekranına dön'/);
-  assert.match(index, /src\/cloud-sync\.js\?v=24/);
-  assert.match(worker, /rehber-oto-shell-v67/);
-  assert.match(worker, /\/src\/cloud-sync\.js\?v=24/);
+  assert.match(index, /src\/cloud-sync\.js\?v=25/);
+  assert.match(worker, /rehber-oto-shell-v68/);
+  assert.match(worker, /\/src\/cloud-sync\.js\?v=25/);
   assert.match(cloud, /code==='same_password'/);
   assert.match(cloud, /mevcut parolanızla aynı\. Farklı bir parola seçin/);
   assert.match(cloud, /Parolalar eşleşmiyor\. İki alanı aynı girin/);
@@ -163,7 +177,105 @@ test('parola yenileme isteği süresiz yüklenmez ve belirsiz sonucu güvenle a�
   assert.match(worker, /\/src\/styles\.css\?v=20261229-auth-feedback-6/);
   assert.match(cloud, /recoverySubmit\.addEventListener\('pointerup',activateRecoverySubmit\)/);
   assert.match(cloud, /recoverySubmit\.addEventListener\('click',activateRecoverySubmit\)/);
-  assert.match(cloud, /recoverySubmitting=true;button\.disabled=true/);
+  assert.match(cloud, /if\(!recoverySubmitGate\.begin\(\)\)return/);
+  assert.match(cloud, /recoveryIntent\.remember\(session\.user\.id\)/);
+  assert.match(cloud, /recoveryIntent\.matches\(session\.user\.id\)/);
+  assert.match(cloud, /cloud-recovery-cancel/);
+  assert.match(cloud, /window\.rehberRecoveryIntent\.passwordErrorMessage\(error\)/);
+  assert.match(cloud, /state\.client\.auth\.onAuthStateChange[\s\S]*?const \{ data, error \} = await state\.client\.auth\.getSession\(\)/);
+});
+
+test('parola yenileme niyeti reload sonrasında aynı kullanıcıyla döner ve kısa sürede kendiliğinden silinir', () => {
+  let now = 1000;
+  const values = new Map();
+  const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, String(value)), removeItem: key => values.delete(key) };
+  const tab = recoveryIntent.create(storage, () => now);
+  tab.remember('user-a');
+  const afterReload = recoveryIntent.create(storage, () => now);
+  assert.equal(afterReload.matches('user-a'), true, 'yeni sayfa yüklemesi sessionStorage bağlamıyla aynı kullanıcıyı tanır');
+  assert.equal(tab.matches('user-b'), false, 'başka hesaba geçiş recovery bağlamını temizler');
+  assert.equal(values.size, 0);
+  tab.remember('user-a');
+  const saved = JSON.parse(values.values().next().value);
+  assert.deepEqual(Object.keys(saved).sort(), ['expiresAt', 'userId']);
+  assert.equal(JSON.stringify(saved).includes('token'), false);
+  now += recoveryIntent.lifetimeMs + 1;
+  assert.equal(tab.matches('user-a'), false, '20 dakika sonra recovery bağlamı geçersizdir');
+  assert.equal(values.size, 0);
+});
+
+test('parola yenileme eşleşme, uzunluk, mevcut parola ve yinelenen dokunma hatalarını açıkça ayırır', () => {
+  assert.equal(recoveryIntent.validatePasswordPair('short7', 'short7'), 'short');
+  assert.equal(recoveryIntent.validatePasswordPair('valid-123', 'valid-124'), 'mismatch');
+  assert.equal(recoveryIntent.validatePasswordPair('valid-123', 'valid-123'), '');
+  assert.match(recoveryIntent.passwordErrorMessage({ code: 'same_password' }), /Farklı bir parola seçin/);
+  assert.match(recoveryIntent.passwordErrorMessage({ code: 'weak_password' }), /en az 8 karakter/);
+  assert.match(recoveryIntent.passwordErrorMessage({ message: 'New password should be different from the old password' }), /Farklı bir parola seçin/);
+  const gate = recoveryIntent.createSubmitGate();
+  assert.equal(gate.begin(), true);
+  assert.equal(gate.begin(), false, 'pointerup ve click aynı isteği ikinci kez başlatamaz');
+  assert.equal(gate.isPending(), true);
+  gate.finish();
+  assert.equal(gate.begin(), true, 'reddedilen istekten sonra yeniden denenebilir');
+});
+
+test('yetki değişimindeki bekleyen yerel veriler personele sızmadan ve otomatik gönderilmeden korunur', () => {
+  const cloud = fs.readFileSync(path.join(root, 'src/cloud-sync.js'), 'utf8');
+  const roleStart = cloud.indexOf('function applyRoleChange(row)');
+  const roleEnd = cloud.indexOf('\n  function clearRevokedWorkspace()', roleStart);
+  const roleChange = cloud.slice(roleStart, roleEnd);
+  assert.match(roleChange, /if \(!localMatchesSyncedSnapshot\(\)\) unsyncedSnapshot = app\.snapshot\(\)/);
+  assert.match(roleChange, /deferredRoleSnapshots\.set\(recoveryKey, \{ userId, organizationId, capturedAt:[\s\S]*?snapshot: unsyncedSnapshot \}\)/);
+  assert.doesNotMatch(roleChange, /localStorage|sessionStorage/, 'bekleyen iş kayıtları tarayıcı depolamasına yazılmaz');
+  assert.match(roleChange, /app\.replaceState\(row\.state\)/);
+  assert.match(roleChange, /offerDeferredRoleSnapshot\(\)/);
+  const recoveryStart = cloud.indexOf('function offerDeferredRoleSnapshot()');
+  const recoveryEnd = cloud.indexOf('\n  function clearRevokedWorkspace()', recoveryStart);
+  const recovery = cloud.slice(recoveryStart, recoveryEnd);
+  assert.match(recovery, /state\.row\?\.member_role !== 'admin'/);
+  assert.match(recovery, /state\.session\?\.user\?\.id !== pending\.userId/);
+  assert.match(recovery, /Yönetici kurtarma dosyasını indir/);
+  assert.doesNotMatch(recovery, /save_rehber_workspace_state|makeSnapshot/);
+  assert.match(recovery, /deferredRoleSnapshots\.delete\(recoveryKey\)/);
+  assert.match(cloud, /const deferredRoleSnapshots = new Map\(\)/);
+  assert.doesNotMatch(cloud, /deferredRoleSnapshot = null/);
+  assert.match(cloud, /deferredRoleSnapshots\.has\(`\$\{userId\}:\$\{state\.row\?\.organization_id \|\| ''\}`\)/);
+  assert.match(cloud, /if \(!deferredRoleSnapshots\.size\) return/);
+  const sessionStart = cloud.indexOf('async function handleSession(session)');
+  const sessionEnd = cloud.indexOf('\n  async function initialize()', sessionStart);
+  assert.doesNotMatch(cloud.slice(sessionStart, sessionEnd), /deferredRoleSnapshots\.(?:clear|delete)/, 'başka hesaba geçici geçiş, asıl hesabın bekleyen yedeğini silmez');
+});
+
+test('satış hedef marjı varsayılanı boş kalır ve eski yüzde otomatik yüklenmez', () => {
+  const app = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
+  const marginStart = app.indexOf('const marginPanel=document.createElement');
+  const marginEnd = app.indexOf("const saleCustomer=", marginStart);
+  const panel = app.slice(marginStart, marginEnd);
+  assert.match(panel, /isteğe bağlı/);
+  assert.match(panel, /placeholder="Örn\. 20"/);
+  assert.doesNotMatch(panel, /value="20"|getItem\('rehber-sale-target-margin'\)/);
+  assert.match(app, /targetMarginInput\.value\)\.trim\(\)===''/);
+  assert.doesNotMatch(app, /setItem\('rehber-sale-target-margin'/);
+});
+
+test('sunucu gerçek HTTP yanıtında CSP gönderir ve HSTS yalnız HTTPS yönlendirmesinde eklenir', async () => {
+  const listener = net.createServer();
+  await new Promise(resolve => listener.listen(0, '127.0.0.1', resolve));
+  const port = listener.address().port;
+  await new Promise(resolve => listener.close(resolve));
+  const child = spawn(process.execPath, [path.join(root, 'server.js')], { cwd: root, env: { ...process.env, PORT: String(port), REHBER_HOST: '127.0.0.1', RENDER: 'true' }, stdio: ['ignore', 'ignore', 'ignore'] });
+  try {
+    let response;
+    for (let attempt = 0; attempt < 50; attempt++) {
+      try { response = await fetch(`http://127.0.0.1:${port}/index.html`); break; } catch { await new Promise(resolve => setTimeout(resolve, 100)); }
+    }
+    assert.ok(response, 'yerel HTTP sunucusu yanıt verdi');
+    assert.match(response.headers.get('content-security-policy'), /script-src 'self'/);
+    assert.match(response.headers.get('content-security-policy'), /connect-src 'self' https:\/\/\*\.supabase\.co wss:\/\/\*\.supabase\.co/);
+    assert.equal(response.headers.get('strict-transport-security'), null, 'sıradan HTTP yanıtına HSTS eklenmez');
+    const httpsForwarded = await fetch(`http://127.0.0.1:${port}/index.html`, { headers: { 'x-forwarded-proto': 'https' } });
+    assert.equal(httpsForwarded.headers.get('strict-transport-security'), 'max-age=31536000; includeSubDomains');
+  } finally { child.kill('SIGTERM'); }
 });
 
 test('masaüstü ve mobil gezinti ile boş tablo düzenleri responsive kalır', () => {

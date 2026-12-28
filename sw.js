@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'rehber-oto-shell-';
-const CACHE_NAME = 'rehber-oto-shell-v67';
+const CACHE_NAME = 'rehber-oto-shell-v68';
 const SHELL_FILES = [
   '/',
   '/index.html',
@@ -15,8 +15,10 @@ const SHELL_FILES = [
   '/src/supabase-client.bundle.js?v=3',
   '/src/barcode-camera.bundle.js?v=2',
   '/src/varta-catalog.js?v=1',
-  '/src/app.js?v=82',
-  '/src/cloud-sync.js?v=24'
+  '/src/app.js?v=83',
+  '/src/recovery-intent.js?v=1',
+  '/src/cloud-sync.js?v=25',
+  '/src/pwa-register.js?v=1'
 ];
 
 self.addEventListener('install', event => {

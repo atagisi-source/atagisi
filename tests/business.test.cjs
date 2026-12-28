@@ -6,12 +6,15 @@ const path = require('node:path');
 
 function app() {
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
-  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; globalThis.testApi = { db, currentUser, dashboardView, getDb: () => db, save, resetEmpty, restoreReset, normalize, modelFields, modelDuplicate, balance, supplierBalance, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, recordPriceDifference, recordPriceDifferenceReceipt, reversePriceDifferenceReceipt, reversePriceDifference, priceDifferenceSettlement, currentItemGrossCost, currentSaleCost, supplierOpenDebts, undoPurchaseInvoice, recordSale, recordSaleBatch, recordQuickWorkOrder, appendInventoryConsumption, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeExpenseTotals, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, stockPlanning, suggestedSalePriceForMargin, findVartaStockModel, netProfitReport, appointmentCapacityState, activeServiceWorkOrders, appointmentDaySummary, appointmentMonthDates, setAppointmentCalendarDate, appointmentsView, setAppointmentDate: day => { appointmentSelectedDate = day; appointmentCalendarMonth = day.slice(0,7); }, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setQuery: value => { query = value; } };');
+  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; globalThis.testApi = { db, currentUser, dashboardView, getDb: () => db, save, resetEmpty, restoreReset, normalize, validateBackupCandidate, importBackupData, modelFields, modelDuplicate, balance, supplierBalance, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, recordPriceDifference, recordPriceDifferenceReceipt, reversePriceDifferenceReceipt, reversePriceDifference, priceDifferenceSettlement, currentItemGrossCost, currentSaleCost, supplierOpenDebts, undoPurchaseInvoice, recordSale, recordSaleBatch, recordQuickWorkOrder, appendInventoryConsumption, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeExpenseTotals, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, stockPlanning, suggestedSalePriceForMargin, findVartaStockModel, netProfitReport, appointmentCapacityState, activeServiceWorkOrders, appointmentDaySummary, appointmentMonthDates, setAppointmentCalendarDate, appointmentsView, setAppointmentDate: day => { appointmentSelectedDate = day; appointmentCalendarMonth = day.slice(0,7); }, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setQuery: value => { query = value; } };');
   assert.notEqual(instrumented, source);
   const values = new Map();
-  const context = { document: { addEventListener: () => {} }, window: { isSecureContext: true, dispatchEvent: () => {}, addEventListener: () => {}, print: () => {} }, CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options?.detail; } }, InvoiceCore: require('../src/invoice-core.js'), localStorage: { getItem: key => values.get(key) ?? null, setItem: (key,value) => values.set(key,String(value)) }, confirm: () => true, prompt: () => 'Yanlış teslim', structuredClone, Intl, Date, Math, Number, String, Array, Object, JSON };
+  const savedEvents = [];
+  const context = { document: { addEventListener: () => {} }, window: { isSecureContext: true, dispatchEvent: event => savedEvents.push(event), addEventListener: () => {}, print: () => {} }, CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options?.detail; } }, InvoiceCore: require('../src/invoice-core.js'), localStorage: { getItem: key => values.get(key) ?? null, setItem: (key,value) => values.set(key,String(value)), removeItem: key => values.delete(key) }, confirm: () => true, prompt: () => 'Yanlış teslim', structuredClone, Intl, Date, Math, Number, String, Array, Object, JSON };
   vm.createContext(context);
   vm.runInContext(instrumented, context);
+  context.testApi.storage = values;
+  context.testApi.savedEvents = savedEvents;
   return context.testApi;
 }
 
@@ -88,6 +91,34 @@ test('randevu ekranı aylık takvimi, seçili gün planını ve kapanınca boşa
   a.db.workOrders[0].stage='completed';
   const closed=a.appointmentsView();
   assert.match(closed,/İş emri kapandı · saat boş/);assert.match(closed,/1 saati serbest/);
+});
+
+test('yedek içe aktarma doğrulanmış veriyi yükler ve önceki yerel verinin geri alma kopyasını tutar',()=>{
+  const a=app(),candidate={models:[{id:'model-new',brand:'VARTA',code:'A8'}],suppliers:[{id:'supplier-new',name:'Örnek Tedarikçi'}],customers:[{id:'customer-new',name:'Örnek Müşteri'}],items:[{id:'item-new',modelId:'model-new',supplierId:'supplier-new',serial:'QA-SERIAL-001',status:'stock',purchaseDate:'2026-12-28'}],sales:[],payments:[],vehicles:[],appointments:[],workOrders:[],purchaseInvoices:[],supplierPayments:[],pendingPurchases:[]};
+  const before=JSON.stringify(a.getDb());
+  assert.equal(a.importBackupData(candidate),true);
+  assert.equal(a.getDb().items[0].serial,'QA-SERIAL-001');
+  assert.equal(a.savedEvents.filter(event=>event.type==='rehber-local-state-saved').length,1);
+  const rollback=[...a.storage.entries()].find(([key])=>key.startsWith('rehberOtoAkuTakip.v1.beforeImport.'));
+  assert.ok(rollback,'önceki durum geri alma anahtarında saklanır');
+  assert.equal(rollback[1],before);
+});
+
+test('bozuk yedek seri, tarih, referans veya tutar hatasında mevcut kayıt ve eşitleme olayı değişmez',()=>{
+  const invalidCandidates=[
+    {models:[{id:'m'}],customers:[{id:'c'}],items:[{id:'i1',modelId:'m',serial:'same'},{id:'i2',modelId:'m',serial:' SAME '}],sales:[]},
+    {models:[{id:'m'}],customers:[{id:'c'}],items:[{id:'i',modelId:'m',serial:'unique',purchaseDate:'not-a-date'}],sales:[]},
+    {models:[{id:'m'}],customers:[{id:'c'}],items:[{id:'i',modelId:'missing',serial:'unique'}],sales:[]},
+    {models:[{id:'m'}],customers:[{id:'c'}],items:[{id:'i',modelId:'m',serial:'unique',costPrice:'NaN'}],sales:[]},
+    {models:[{id:'m'}],customers:[{id:'c'}],items:[{id:'i',modelId:'m',serial:'unique'}],sales:[{id:'s1',itemId:'i',customerId:'c'},{id:'s2',itemId:'i',customerId:'c'}]}
+  ];
+  for(const invalid of invalidCandidates){
+    const a=app(),before=JSON.stringify(a.getDb()),storageBefore=JSON.stringify([...a.storage.entries()]);
+    assert.throws(()=>a.importBackupData(invalid));
+    assert.equal(JSON.stringify(a.getDb()),before);
+    assert.equal(JSON.stringify([...a.storage.entries()]),storageBefore);
+    assert.equal(a.savedEvents.length,0);
+  }
 });
 
 test('fiyat farkı faturası özgün alış tutarını korur, satış maliyetini düzeltir ve tahsilatı nakitten ayırır',()=>{

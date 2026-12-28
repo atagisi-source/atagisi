@@ -4,7 +4,12 @@
   'use strict';
 
   const app = window.rehberAppApi;
-  const state = { client: null, session: null, revision: null, active: false, blocked: false, queue: Promise.resolve(), timer: null, poll: null, row: null, seenSession: '', loadingFor: '', inviteActivation: null, passwordRecoveryActive: false, syncedHash: null };
+  const state = { client: null, session: null, revision: null, active: false, blocked: false, queue: Promise.resolve(), timer: null, poll: null, row: null, seenSession: '', loadingFor: '', inviteActivation: null, passwordRecoveryActive: false, recoveryUserId: '', syncedHash: null };
+  const recoveryIntent = window.rehberRecoveryIntent.create(window.sessionStorage);
+  let recoveryEventUserId = '';
+  // Keep pre-permission local work only in memory. A map lets an account switch
+  // return to its own recovery prompt without exposing another account's data.
+  const deferredRoleSnapshots = new Map();
   const pendingInviteKey = 'rehberOtoTakip.pendingEmployeeInviteCode';
   const pendingInviteEmailKey = 'rehberOtoTakip.pendingEmployeeInviteEmail';
   const inviteHashKey = 'rehber-personel-daveti';
@@ -168,6 +173,7 @@
     if(code==='over_email_send_rate_limit'||/email rate limit exceeded/.test(message))return 'E-posta gönderim sınırına ulaşıldı. Yeni aktivasyon e-postası istemeyin; gelen kutusu ve gereksiz klasörünü kontrol edin, daha sonra tek sefer deneyin.';
     if(/rate limit|too many requests/.test(message))return 'Kısa sürede çok fazla deneme yapıldı. Bir süre bekleyip tek seferde yeniden deneyin.';
     if(/network|fetch|timeout|failed to connect|load failed/.test(message))return 'Bağlantı kurulamadı. İnternetinizi kontrol edip yeniden deneyin.';
+    if(mode==='recovery')return 'Parola güncellenemedi. Farklı bir parola girip yeniden deneyin; sorun sürerse parola yenileme bağlantısını tekrar açın.';
     return mode==='register'?'Hesap oluşturulamadı. E-posta ve davet bilgilerini kontrol edin.':'Giriş yapılamadı. Bilgileri kontrol edip yeniden deneyin.';
   }
   function authEmailRedirectUrl() {
@@ -254,10 +260,16 @@
       } catch(error){button.disabled=false;button.textContent='Personel hesabı oluştur';authFeedback(registerForm,friendlyAuthError(error,'register'),'error');}
     });
   }
-  function openPasswordRecovery() {
+  function openPasswordRecovery(session = state.session, remember = false) {
+    if (!session?.user?.id) return;
+    if (remember) recoveryIntent.remember(session.user.id);
+    if (!recoveryIntent.matches(session.user.id)) return openLogin('Parola yenileme bağlantısı geçersiz veya süresi dolmuş. Giriş ekranından yeni bir bağlantı isteyin.', true);
+    recoveryEventUserId = '';
+    state.session = session;
+    state.recoveryUserId = session.user.id;
     if (state.passwordRecoveryActive && document.querySelector('#cloud-password-recovery-form')) return document.querySelector('[data-cloud-modal]');
     state.passwordRecoveryActive = true;
-    const root=modal('Parolayı yenile',`<div class="auth-brand"><span class="auth-brand-mark" aria-hidden="true">R</span><div><strong>Rehber Oto Teknoloji</strong><span>Güvenli hesap yenileme</span></div></div><p class="auth-intro">Yeni parolanızı belirleyin. En az 8 karakter kullanın.</p><form id="cloud-password-recovery-form"><div class="field"><label for="cloud-recovery-password">Yeni parola</label><div class="auth-password-control"><input id="cloud-recovery-password" type="password" name="password" autocomplete="new-password" aria-describedby="cloud-recovery-password-help" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-recovery-password" aria-label="Parolayı göster" aria-pressed="false">Göster</button></div><small id="cloud-recovery-password-help" aria-live="polite">En az 8 karakter; önceki parolanızdan farklı olmalı.</small></div><div class="field"><label for="cloud-recovery-confirm">Yeni parola tekrar</label><div class="auth-password-control"><input id="cloud-recovery-confirm" type="password" name="confirmPassword" autocomplete="new-password" aria-describedby="cloud-recovery-confirm-help" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-recovery-confirm" aria-label="Parola tekrarını göster" aria-pressed="false">Göster</button></div><small id="cloud-recovery-confirm-help" aria-live="polite"></small></div><div class="form-actions"><button type="submit" class="btn primary">Parolayı güncelle</button></div></form>`,{locked:true});
+    const root=modal('Parolayı yenile',`<div class="auth-brand"><span class="auth-brand-mark" aria-hidden="true">R</span><div><strong>Rehber Oto Teknoloji</strong><span>Güvenli hesap yenileme</span></div></div><p class="auth-intro">Yeni parolanızı belirleyin. En az 8 karakter kullanın.</p><form id="cloud-password-recovery-form"><div class="field"><label for="cloud-recovery-password">Yeni parola</label><div class="auth-password-control"><input id="cloud-recovery-password" type="password" name="password" autocomplete="new-password" aria-describedby="cloud-recovery-password-help" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-recovery-password" aria-label="Parolayı göster" aria-pressed="false">Göster</button></div><small id="cloud-recovery-password-help" aria-live="polite">En az 8 karakter; önceki parolanızdan farklı olmalı.</small></div><div class="field"><label for="cloud-recovery-confirm">Yeni parola tekrar</label><div class="auth-password-control"><input id="cloud-recovery-confirm" type="password" name="confirmPassword" autocomplete="new-password" aria-describedby="cloud-recovery-confirm-help" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-recovery-confirm" aria-label="Parola tekrarını göster" aria-pressed="false">Göster</button></div><small id="cloud-recovery-confirm-help" aria-live="polite"></small></div><div class="form-actions"><button type="button" class="btn outline" id="cloud-recovery-cancel">İptal et</button><button type="submit" class="btn primary">Parolayı güncelle</button></div></form>`,{locked:true});
     bindPasswordToggle(root);
     const recoveryForm=root.querySelector('#cloud-password-recovery-form');
     const recoveryPassword=root.querySelector('#cloud-recovery-password');
@@ -265,7 +277,12 @@
     const recoveryPasswordHelp=root.querySelector('#cloud-recovery-password-help');
     const recoveryConfirmHelp=root.querySelector('#cloud-recovery-confirm-help');
     const recoverySubmit=root.querySelector('#cloud-password-recovery-form button[type="submit"]');
-    let recoverySubmitting=false;
+    root.querySelector('#cloud-recovery-cancel').addEventListener('click', async () => {
+      recoveryIntent.clear(); state.passwordRecoveryActive=false; state.recoveryUserId=''; state.session=null; state.seenSession=''; state.loadingFor='';
+      try { await state.client.auth.signOut(); } catch {}
+      openLogin('Parola yenileme iptal edildi. Giriş ekranından oturum açın.', true);
+    });
+    const recoverySubmitGate=window.rehberRecoveryIntent.createSubmitGate();
     let recoveryLastPointerActivation=0;
     const updateRecoveryHints=()=>{
       const password=recoveryPassword.value,confirmation=recoveryConfirm.value;
@@ -280,21 +297,25 @@
     };
     [recoveryPassword,recoveryConfirm].forEach(input=>input.addEventListener('input',()=>{recoveryForm.querySelector('.auth-feedback')?.remove();updateRecoveryHints();}));
     const handleRecoverySubmit=async event=>{
-      event.preventDefault();if(recoverySubmitting)return;
+      event.preventDefault();
       const form=recoveryForm,values=new FormData(form),password=String(values.get('password')),confirmPassword=String(values.get('confirmPassword')),button=recoverySubmit;form.querySelector('.auth-feedback')?.remove();
-      if(password.length<8){const feedback=authFeedback(form,'Yeni parola en az 8 karakter olmalı.','error');form.prepend(feedback);root.querySelector('#cloud-recovery-password').focus();return;}
-      if(password!==confirmPassword){const feedback=authFeedback(form,'Parolalar eşleşmiyor. İki alanı aynı girin.','error');form.prepend(feedback);root.querySelector('#cloud-recovery-confirm').focus();return;}
-      recoverySubmitting=true;button.disabled=true;button.setAttribute('aria-busy','true');button.textContent='Güncelleniyor…';
+      const passwordProblem=window.rehberRecoveryIntent.validatePasswordPair(password,confirmPassword);
+      if(passwordProblem==='short'){const feedback=authFeedback(form,'Yeni parola en az 8 karakter olmalı.','error');form.prepend(feedback);root.querySelector('#cloud-recovery-password').focus();return;}
+      if(passwordProblem==='mismatch'){const feedback=authFeedback(form,'Parolalar eşleşmiyor. İki alanı aynı girin.','error');form.prepend(feedback);root.querySelector('#cloud-recovery-confirm').focus();return;}
+      if(!recoverySubmitGate.begin())return;
+      button.disabled=true;button.setAttribute('aria-busy','true');button.textContent='Güncelleniyor…';
       const progress=authFeedback(form,'Parolanız güvenli biçimde güncelleniyor…');form.prepend(progress);
       let timeoutId;
       try {
         const updatePromise=state.client.auth.updateUser({password});
         const timeoutPromise=new Promise((_,reject)=>{timeoutId=setTimeout(()=>{const error=new Error('Password update response timed out');error.code='rehber_password_update_timeout';reject(error);},30000);});
         const {error}=await Promise.race([updatePromise,timeoutPromise]);if(error)throw error;
+        recoveryIntent.clear();
         state.seenSession='';state.loadingFor='';
         const successRoot=modal('Parola güncellendi',`<div class="auth-brand"><span class="auth-brand-mark" aria-hidden="true">R</span><div><strong>Rehber Oto Teknoloji</strong><span>Güvenli hesap yenileme</span></div></div><p class="form-note" role="status">Yeni parolanız kaydedildi. Giriş ekranına dönüp yeni parolanızla oturum açın.</p><div class="form-actions"><button type="button" class="btn primary" id="cloud-recovery-finish">Giriş ekranına dön</button></div>`,{locked:true});
         successRoot.querySelector('#cloud-recovery-finish').addEventListener('click',()=>{
-          state.passwordRecoveryActive=false;state.session=null;state.seenSession='';state.loadingFor='';
+          recoveryIntent.clear();state.passwordRecoveryActive=false;state.recoveryUserId='';state.session=null;state.seenSession='';state.loadingFor='';
+          try { void state.client.auth.signOut(); } catch {}
           openLogin('Yeni parolanız kaydedildi. Yeni parolanızla giriş yapın.',true);
         });
       }
@@ -303,10 +324,12 @@
           const actions=form.querySelector('.form-actions');
           const feedback=authFeedback(form,'Sunucudan 30 saniye içinde yanıt alınamadı. Parola değişikliği tamamlanmış olabilir. Bir dakika bekleyin, sonra yeni parolanızla giriş yapın. Giriş olmazsa parola yenilemeyi yeniden başlatın.','error');form.prepend(feedback);
           const finish=document.createElement('button');finish.type='button';finish.className='btn outline';finish.textContent='Giriş ekranına dön';
-          finish.addEventListener('click',()=>{state.passwordRecoveryActive=false;state.session=null;state.seenSession='';state.loadingFor='';openLogin('İşlemin sonucu doğrulanamadı. Bir dakika sonra yeni parolanızla giriş yapın.',true);});
+          finish.addEventListener('click',()=>{recoveryIntent.clear();state.passwordRecoveryActive=false;state.recoveryUserId='';state.session=null;state.seenSession='';state.loadingFor='';try{void state.client.auth.signOut();}catch{}openLogin('İşlemin sonucu doğrulanamadı. Bir dakika sonra yeni parolanızla giriş yapın.',true);});
           actions?.append(finish);
         } else {
-          recoverySubmitting=false;button.disabled=false;button.removeAttribute('aria-busy');button.textContent='Parolayı güncelle';const feedback=authFeedback(form,friendlyAuthError(error),'error');form.prepend(feedback);
+          const expired=/otp_expired|token.*(expired|invalid)|invalid jwt|session.*missing/i.test(String(error?.message||''))||String(error?.code||'')==='otp_expired';
+          if(expired){recoveryIntent.clear();state.passwordRecoveryActive=false;state.recoveryUserId='';state.session=null;try{void state.client.auth.signOut();}catch{}openLogin(window.rehberRecoveryIntent.passwordErrorMessage(error),true);return;}
+          recoverySubmitGate.finish();button.disabled=false;button.removeAttribute('aria-busy');button.textContent='Parolayı güncelle';const feedback=authFeedback(form,window.rehberRecoveryIntent.passwordErrorMessage(error),'error');form.prepend(feedback);
         }
       }
       finally{clearTimeout(timeoutId);}
@@ -408,6 +431,14 @@
     const previousRole = state.row?.member_role;
     const permissionsChanged = !samePermissions(state.row?.member_permissions, row.member_permissions);
     if (!previousRole || (previousRole === row.member_role && !permissionsChanged)) return false;
+    const userId = state.session?.user?.id || '';
+    const organizationId = row.organization_id || state.row?.organization_id || '';
+    let unsyncedSnapshot = null;
+    try { if (!localMatchesSyncedSnapshot()) unsyncedSnapshot = app.snapshot(); } catch { unsyncedSnapshot = null; }
+    const recoveryKey = userId && organizationId ? `${userId}:${organizationId}` : '';
+    if (unsyncedSnapshot && recoveryKey && !deferredRoleSnapshots.has(recoveryKey)) {
+      deferredRoleSnapshots.set(recoveryKey, { userId, organizationId, capturedAt: new Date().toISOString(), snapshot: unsyncedSnapshot });
+    }
     state.active = false;
     state.blocked = true;
     if (row.member_role === 'service') clearLocalCloudBackups();
@@ -423,8 +454,34 @@
     state.revision = row.revision;
     state.blocked = false;
     state.active = true;
-    status('connected', { organization: row.organization_name || 'Rehber Oto Teknoloji', message: 'Personel yetkileriniz güncellendi; ekran yeni izinlere göre yenilendi.' });
+    const hasOwnRecovery = Boolean(recoveryKey && deferredRoleSnapshots.has(recoveryKey));
+    if (row.member_role === 'admin' && hasOwnRecovery) offerDeferredRoleSnapshot();
+    const roleMessage = !hasOwnRecovery
+      ? 'Personel yetkileriniz güncellendi; ekran yeni izinlere göre yenilendi.'
+      : row.member_role === 'admin'
+        ? 'Yetki öncesi eşitlenmemiş yerel kayıtlar otomatik gönderilmedi. Bu sekmede yönetici kurtarma dosyası alınabilir; sekmeyi kapatmayın.'
+        : 'Yetki öncesi eşitlenmemiş kayıtlar otomatik gönderilmedi. Kurtarma için aynı kuruluşun yöneticisi bu sekmede oturum açmalı; sekmeyi kapatmayın.';
+    status('connected', { organization: row.organization_name || 'Rehber Oto Teknoloji', message: roleMessage });
     return true;
+  }
+
+  function offerDeferredRoleSnapshot() {
+    const userId = state.session?.user?.id || '';
+    const organizationId = state.row?.organization_id || '';
+    const recoveryKey = `${userId}:${organizationId}`;
+    const pending = deferredRoleSnapshots.get(recoveryKey);
+    if (!pending || state.row?.member_role !== 'admin' || state.session?.user?.id !== pending.userId || state.row?.organization_id !== pending.organizationId || document.querySelector('#cloud-deferred-role-snapshot')) return;
+    const root = modal('Yetki değişiminden önceki yerel kayıtlar', '<p class="form-note">Yetki değişimi sırasında bu tarayıcıda buluta gönderilmemiş kayıtlar bulundu. Bu veriler personele gösterilmedi ve otomatik olarak buluta gönderilmedi. Yönetici olarak yalnızca kurtarma dosyası indirebilir veya bu bekleyen kopyayı kaldırabilirsiniz.</p><p class="form-note">Dosya müşteri, cari, seri numarası ve işlem bilgileri içerebilir. İndirdikten sonra güvenli yerde saklayın.</p><div class="form-actions"><button type="button" class="btn outline" id="cloud-discard-role-snapshot">Bekleyen kopyayı kaldır</button><button type="button" class="btn primary" id="cloud-download-role-snapshot">Yönetici kurtarma dosyasını indir</button></div>');
+    root.id = 'cloud-deferred-role-snapshot';
+    root.querySelector('#cloud-download-role-snapshot').addEventListener('click', () => {
+      if (state.row?.member_role !== 'admin' || state.session?.user?.id !== pending.userId || state.row?.organization_id !== pending.organizationId) return;
+      const blob = new Blob([JSON.stringify({ format: 'rehber-oto-role-change-recovery', createdAt: pending.capturedAt, organizationId: pending.organizationId, data: pending.snapshot }, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob), anchor = document.createElement('a');
+      anchor.href = url; anchor.download = `rehber-oto-yonetici-kurtarma-${new Date().toISOString().slice(0, 10)}.json`; anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      deferredRoleSnapshots.delete(recoveryKey); closeModal();
+    });
+    root.querySelector('#cloud-discard-role-snapshot').addEventListener('click', () => { deferredRoleSnapshots.delete(recoveryKey); closeModal(); });
   }
 
   function clearRevokedWorkspace() {
@@ -642,7 +699,12 @@
   }
 
   async function handleSession(session) {
-    if (state.passwordRecoveryActive) { state.session = session; return; }
+    if (state.passwordRecoveryActive) {
+      if (session?.user?.id === state.recoveryUserId) { state.session = session; return; }
+      recoveryIntent.clear(); state.passwordRecoveryActive = false; state.recoveryUserId = '';
+    }
+    if (!session?.user && !recoveryEventUserId) recoveryIntent.clear();
+    if (session?.user?.id && recoveryIntent.matches(session.user.id)) { openPasswordRecovery(session); return; }
     const cloudDataMustStayLocked = localStorage.getItem(cloudManagedKey) === 'true';
     state.session = session;
     if (!session?.user) {
@@ -686,6 +748,7 @@
     await refreshWorkspace(false);
     state.seenSession = userId;
     state.loadingFor = '';
+    if (deferredRoleSnapshots.has(`${userId}:${state.row?.organization_id || ''}`) && state.row?.member_role === 'admin') offerDeferredRoleSnapshot();
     clearInterval(state.poll);
     if (state.blocked && !state.row) return;
     state.poll = setInterval(async () => {
@@ -708,7 +771,11 @@
   async function initialize() {
     if (state.client || !window.rehberSupabase) return;
     state.client = window.rehberSupabase;
-    state.client.auth.onAuthStateChange((event, session) => { setTimeout(() => { if (event === 'PASSWORD_RECOVERY' && session?.user) openPasswordRecovery(); else handleSession(session); }, 0); });
+    state.client.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY' && session?.user?.id) { recoveryEventUserId = session.user.id; recoveryIntent.remember(session.user.id); }
+      if (event === 'SIGNED_OUT') { recoveryEventUserId = ''; recoveryIntent.clear(); state.passwordRecoveryActive = false; state.recoveryUserId = ''; }
+      setTimeout(() => { if (event === 'PASSWORD_RECOVERY' && session?.user) openPasswordRecovery(session); else handleSession(session); }, 0);
+    });
     const { data, error } = await state.client.auth.getSession();
     if (error) {
       const message = `Auth oturumu okunamadı: ${error.message}`;
@@ -775,6 +842,11 @@
     if (!state.active || state.blocked || !state.session) return;
     clearTimeout(state.timer);
     state.timer = setTimeout(() => { makeSnapshot(); }, 450);
+  });
+  window.addEventListener('beforeunload', event => {
+    if (!deferredRoleSnapshots.size) return;
+    event.preventDefault();
+    event.returnValue = '';
   });
   window.addEventListener('rehber-supabase-ready', initialize);
   window.addEventListener('rehber-supabase-error', () => {

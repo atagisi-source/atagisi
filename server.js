@@ -23,6 +23,7 @@ const types = {
   '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
+  '.cjs': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png'
@@ -43,6 +44,8 @@ const publicFiles = new Set([
   '/src/barcode-camera.bundle.js',
   '/src/cloud-sync.js',
   '/src/invoice-core.js',
+  '/src/pwa-register.js',
+  '/src/recovery-intent.js',
   '/src/styles.css',
   '/src/supabase-client.bundle.js',
   '/src/supplier-ledger.js',
@@ -218,14 +221,18 @@ const requestHandler = (req, res) => {
       res.writeHead(error.code === 'ENOENT' ? 404 : 500).end('Not found');
       return;
     }
-    res.writeHead(200, {
+    const responseHeaders = {
       'Content-Type': types[path.extname(filePath)] || 'application/octet-stream',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'X-Frame-Options': 'DENY',
       'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()',
+      'Content-Security-Policy': "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://storage.data-varta-automotive.com; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co; worker-src 'self' blob:; manifest-src 'self'; frame-src 'none'",
       'Cache-Control': ['/index.html', '/sw.js', '/manifest.webmanifest'].includes(safePath) ? 'no-cache' : 'public, max-age=300'
-    });
+    };
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    if (req.socket.encrypted || (process.env.RENDER && forwardedProto === 'https')) responseHeaders['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
+    res.writeHead(200, responseHeaders);
     if (req.method === 'HEAD') return res.end();
     res.end(file);
   });

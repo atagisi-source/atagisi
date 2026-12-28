@@ -2719,6 +2719,22 @@
         });
       }
     }
+    if(activeView==='suppliers'){
+      const panel=$$('.content section.panel').find(section=>section.querySelector('h3')?.textContent.trim()==='Vadeli alış hareketleri');
+      if(panel){
+        const headerRow=$('thead tr',panel),rows=$$('tbody tr',panel),creditItems=db.items.filter(item=>item.purchasePayment==='credit'),handledInvoices=new Set();
+        if(headerRow){const actionHeader=document.createElement('th');actionHeader.textContent='İşlem';headerRow.append(actionHeader);}
+        const note=document.createElement('div');note.className='form-note';note.textContent='Faturaya bağlı hareket doğrudan silinmez. Geri alma, faturanın tüm stok ve cari etkisini gerekçeli olarak ters çevirir.';$('.panel-header',panel)?.after(note);
+        creditItems.forEach((item,index)=>{
+          const row=rows[index];if(!row)return;const cell=document.createElement('td');row.append(cell);
+          const invoice=item.purchaseInvoiceId&&db.purchaseInvoices.find(record=>record.id===item.purchaseInvoiceId);
+          if(!invoice||handledInvoices.has(invoice.id)||!canPerform('suppliers','undo')||!canPerform('inventory','undo'))return;
+          handledInvoices.add(invoice.id);
+          const button=document.createElement('button');button.type='button';button.className='btn small danger';button.textContent='Faturayı geri al';button.title='Faturanın tüm stok ve cari etkisi gerekçeyle geri alınır.';cell.append(button);
+          button.addEventListener('click',()=>{if(!canPerform('suppliers','undo'))return toast('Tedarikçi hareketini geri alma yetkiniz yok.',true);if(!canPerform('inventory','undo'))return toast('Faturaya bağlı stok hareketini geri alma yetkiniz yok.',true);undoPurchaseInvoice(invoice.id);});
+        });
+      }
+    }
     if(activeView==='services'){const panel=document.createElement('section');panel.className='panel';panel.innerHTML=`<div class="panel-header"><h3>Saha bilgileri</h3></div><div class="panel-body"><div class="summary-list">${db.services.length?db.services.map(j=>{const c=customer(j.customerId),phone=String(c?.phone||'').replace(/[^+0-9]/g,'');const map=/^https:\/\//i.test(j.mapUrl||'')?`<a href="${esc(j.mapUrl)}" target="_blank" rel="noopener noreferrer">Haritayı aç</a>`:'';return `<div class="summary-row"><div><strong>${esc(c?.name||'—')} · ${esc(stageLabels[j.stage||'completed'])}</strong><br><span>${esc(j.location||'Konum yok')} · Görevli: ${esc(j.assignee||'—')} · Mesafe: ${esc(j.distanceKm||'—')} km · Varış: ${esc(j.estimatedArrival||'—')}</span></div><div>${phone?`<a href="tel:${esc(phone)}">Müşteriyi ara</a>`:''} ${map}</div></div>`;}).join(''):'<span class="muted">Yerinde hizmet kaydı yok.</span>'}</div></div>`;$('.content').append(panel);}
     if(activeView==='suppliers'){const panel=document.createElement('section');panel.className='panel';panel.innerHTML=`<div class="panel-header"><h3>Tedarikçi ödeme geçmişi</h3></div><div class="table-wrap"><table><thead><tr><th>Tarih</th><th>Tedarikçi</th><th>Açıklama</th><th>Tutar</th><th></th></tr></thead><tbody>${db.supplierPayments.length?[...db.supplierPayments].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).map(p=>`<tr><td>${date(p.date)}</td><td>${esc(supplier(p.supplierId)?.name||'—')}</td><td>${esc(p.note||'—')}${p.roundingAdjustment?`<br><span class="muted">${esc(supplierRoundingLabel(p.roundingAdjustment))} · kasa/bankaya yansımaz</span>`:''}</td><td>${money(p.amount)}</td><td>${canPerform('suppliers','undo')?`<button class="btn small danger" data-supplier-undo="${esc(p.id)}">Geri al</button>`:''}</td></tr>`).join(''):`<tr><td colspan="5">${empty('Ödeme kaydı yok.','')}</td></tr>`}</tbody></table></div>`;$('.content').append(panel);$$('[data-supplier-undo]',panel).forEach(b=>b.addEventListener('click',()=>reverseSupplierPayment(b.dataset.supplierUndo)));}
     if(activeView==='sales' && canPerform('sales','undo')){const button=document.createElement('button');button.className='btn outline';button.type='button';button.textContent='+ Satış iadesi';button.addEventListener('click',openSaleReturn);$('.view-heading .button-row').prepend(button);}

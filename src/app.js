@@ -2827,13 +2827,13 @@
   });
   document.addEventListener('click', event => {
     if (currentUser.role !== 'viewer') return;
-    const safe = event.target.closest('[data-view], [data-close-modal], [data-cloud-close], [data-password-toggle], #cloud-show-register, #cloud-back-to-login, #cloud-reset-password, #print-now, #warranty-form button[type="submit"], #cloud-login-form button[type="submit"], #cloud-register-form button[type="submit"], #cloud-activate-invite-form button[type="submit"], [data-action="cloud-account"], [data-action="cloud-refresh"], [data-action="cloud-signout"], [data-action="cloud-activate-invite"], [data-action="export"], [data-action="varta-catalog"], [data-action="item-detail"], [data-action="customer-detail"], [data-action="vehicle-history"], [data-action="vehicle-directory"], [data-action="service-list"], [data-action="workorder-detail"], [data-action="report-all"], [data-action="report-month"], [data-action="report-export"], [data-action="report-print"], [data-action="plate-search-photo"], [data-action="product-import-template"]');
+    const safe = event.target.closest('[data-view], [data-close-modal], [data-cloud-close], [data-password-toggle], [data-auth-control], #cloud-recovery-cancel, #cloud-recovery-finish, #cloud-show-register, #cloud-back-to-login, #cloud-reset-password, #print-now, #warranty-form button[type="submit"], #cloud-login-form button[type="submit"], #cloud-register-form button[type="submit"], #cloud-activate-invite-form button[type="submit"], [data-action="cloud-account"], [data-action="cloud-refresh"], [data-action="cloud-signout"], [data-action="cloud-activate-invite"], [data-action="export"], [data-action="varta-catalog"], [data-action="item-detail"], [data-action="customer-detail"], [data-action="vehicle-history"], [data-action="vehicle-directory"], [data-action="service-list"], [data-action="workorder-detail"], [data-action="report-all"], [data-action="report-month"], [data-action="report-export"], [data-action="report-print"], [data-action="plate-search-photo"], [data-action="product-import-template"]');
     if (safe || !event.target.closest('button')) return;
     event.preventDefault(); event.stopImmediatePropagation(); toast('Görüntüleyici rolü kayıtları değiştiremez.', true);
   }, true);
   document.addEventListener('submit', event => {
     const id=event.target?.id||'';
-    if (['warranty-form', 'cloud-login-form', 'cloud-register-form', 'cloud-activate-invite-form', 'report-period-form'].includes(id)) return;
+    if (['warranty-form', 'cloud-login-form', 'cloud-register-form', 'cloud-password-recovery-form', 'cloud-activate-invite-form', 'report-period-form'].includes(id)) return;
     if (currentUser.role === 'viewer') { event.preventDefault(); event.stopImmediatePropagation(); toast('Görüntüleyici rolü kayıtları değiştiremez.', true); return; }
     const module=event.target?.dataset?.permissionModule||formPermissionById[id];
     const operation=event.target?.dataset?.permissionOperation||'create';

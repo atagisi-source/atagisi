@@ -166,9 +166,14 @@ test('parola yenileme isteği süresiz yüklenmez ve belirsiz sonucu güvenle a�
   assert.match(cloud, /Parola değişikliği tamamlanmış olabilir/);
   assert.match(cloud, /Bir dakika bekleyin, sonra yeni parolanızla giriş yapın/);
   assert.match(cloud, /finish\.textContent='Giriş ekranına dön'/);
-  assert.match(index, /src\/cloud-sync\.js\?v=25/);
-  assert.match(worker, /rehber-oto-shell-v68/);
-  assert.match(worker, /\/src\/cloud-sync\.js\?v=25/);
+  assert.match(index, /src\/cloud-sync\.js\?v=26/);
+  assert.match(worker, /rehber-oto-shell-v69/);
+  assert.match(worker, /\/src\/cloud-sync\.js\?v=26/);
+  assert.match(index, /src\/cloud-sync\.js\?v=26/);
+  assert.match(index, /src\/supabase-client\.bundle\.js\?v=4/);
+  assert.match(worker, /\/src\/supabase-client\.bundle\.js\?v=4/);
+  assert.match(index, /src\/app\.js\?v=84/);
+  assert.match(worker, /\/src\/app\.js\?v=84/);
   assert.match(cloud, /code==='same_password'/);
   assert.match(cloud, /mevcut parolanızla aynı\. Farklı bir parola seçin/);
   assert.match(cloud, /Parolalar eşleşmiyor\. İki alanı aynı girin/);
@@ -182,7 +187,9 @@ test('parola yenileme isteği süresiz yüklenmez ve belirsiz sonucu güvenle a�
   assert.match(cloud, /recoveryIntent\.matches\(session\.user\.id\)/);
   assert.match(cloud, /cloud-recovery-cancel/);
   assert.match(cloud, /window\.rehberRecoveryIntent\.passwordErrorMessage\(error\)/);
-  assert.match(cloud, /state\.client\.auth\.onAuthStateChange[\s\S]*?const \{ data, error \} = await state\.client\.auth\.getSession\(\)/);
+  assert.match(cloud, /state\.client\.auth\.onAuthStateChange/);
+  assert.match(cloud, /rehberSupabaseInitialSession/);
+  assert.match(cloud, /withTimeout\(\(\) => state\.client\.auth\.getSession\(\), 12000/);
 });
 
 test('parola yenileme niyeti reload sonrasında aynı kullanıcıyla döner ve kısa sürede kendiliğinden silinir', () => {
@@ -258,9 +265,10 @@ test('satış hedef marjı varsayılanı boş kalır ve eski yüzde otomatik yü
   assert.doesNotMatch(app, /setItem\('rehber-sale-target-margin'/);
 });
 
-test('sunucu gerçek HTTP yanıtında CSP gönderir ve HSTS yalnız HTTPS yönlendirmesinde eklenir', async () => {
+test('sunucu gerçek HTTP yanıtında CSP gönderir ve HSTS yalnız HTTPS yönlendirmesinde eklenir', async t => {
   const listener = net.createServer();
-  await new Promise(resolve => listener.listen(0, '127.0.0.1', resolve));
+  try { await new Promise((resolve, reject) => { listener.once('error', reject); listener.listen(0, '127.0.0.1', resolve); }); }
+  catch (error) { if (error?.code === 'EPERM') return t.skip('Bu çalışma ortamı localhost soketi açmaya izin vermiyor.'); throw error; }
   const port = listener.address().port;
   await new Promise(resolve => listener.close(resolve));
   const child = spawn(process.execPath, [path.join(root, 'server.js')], { cwd: root, env: { ...process.env, PORT: String(port), REHBER_HOST: '127.0.0.1', RENDER: 'true' }, stdio: ['ignore', 'ignore', 'ignore'] });
@@ -271,7 +279,7 @@ test('sunucu gerçek HTTP yanıtında CSP gönderir ve HSTS yalnız HTTPS yönle
     }
     assert.ok(response, 'yerel HTTP sunucusu yanıt verdi');
     assert.match(response.headers.get('content-security-policy'), /script-src 'self'/);
-    assert.match(response.headers.get('content-security-policy'), /connect-src 'self' https:\/\/\*\.supabase\.co wss:\/\/\*\.supabase\.co/);
+    assert.match(response.headers.get('content-security-policy'), /connect-src 'self' https:\/\/rehber-oto-aku-takip\.onrender\.com https:\/\/\*\.supabase\.co wss:\/\/\*\.supabase\.co/);
     assert.equal(response.headers.get('strict-transport-security'), null, 'sıradan HTTP yanıtına HSTS eklenmez');
     const httpsForwarded = await fetch(`http://127.0.0.1:${port}/index.html`, { headers: { 'x-forwarded-proto': 'https' } });
     assert.equal(httpsForwarded.headers.get('strict-transport-security'), 'max-age=31536000; includeSubDomains');

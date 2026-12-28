@@ -10,11 +10,13 @@ function app() {
   assert.notEqual(instrumented, source);
   const values = new Map();
   const savedEvents = [];
-  const context = { document: { addEventListener: () => {} }, window: { isSecureContext: true, dispatchEvent: event => savedEvents.push(event), addEventListener: () => {}, print: () => {} }, CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options?.detail; } }, InvoiceCore: require('../src/invoice-core.js'), localStorage: { getItem: key => values.get(key) ?? null, setItem: (key,value) => values.set(key,String(value)), removeItem: key => values.delete(key) }, confirm: () => true, prompt: () => 'Yanlış teslim', structuredClone, Intl, Date, Math, Number, String, Array, Object, JSON };
+  const documentListeners = [];
+  const context = { document: { addEventListener: (type, callback, options) => documentListeners.push({ type, callback, options }) }, window: { isSecureContext: true, dispatchEvent: event => savedEvents.push(event), addEventListener: () => {}, print: () => {} }, CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options?.detail; } }, InvoiceCore: require('../src/invoice-core.js'), localStorage: { getItem: key => values.get(key) ?? null, setItem: (key,value) => values.set(key,String(value)), removeItem: key => values.delete(key) }, confirm: () => true, prompt: () => 'Yanlış teslim', structuredClone, Intl, Date, Math, Number, String, Array, Object, JSON };
   vm.createContext(context);
   vm.runInContext(instrumented, context);
   context.testApi.storage = values;
   context.testApi.savedEvents = savedEvents;
+  context.testApi.documentListeners = documentListeners;
   return context.testApi;
 }
 
@@ -484,4 +486,25 @@ test('ana ekran finans ve stok detaylarını yalnız ilgili görüntüleme izni 
   assert.match(html,/Finans özeti için size verilmiş görüntüleme izni yok/);
   for(const label of ['Kasa / banka bakiyesi','Müşterilerden alacak','Tedarikçilere borç','Stoktaki akü maliyeti','Şahsi ödeme carilerine borç','Tahmini hurda geliri'])assert.equal(html.includes(label),false,label);
   assert.equal(html.includes('Açık iş emri'),false);
+});
+
+test('görüntüleyici rolü parola yenileme kontrollerini ve klavye ile form gönderimini engellemez',()=>{
+  const a=app();a.currentUser.role='viewer';
+  const click=a.documentListeners.filter(listener=>listener.type==='click'&&listener.options===true).at(-1).callback;
+  const submit=a.documentListeners.filter(listener=>listener.type==='submit'&&listener.options===true).at(-1).callback;
+  for(const selector of ['#cloud-recovery-cancel','#cloud-recovery-finish','[data-auth-control]']){
+    let stopped=false,prevented=false;
+    const target={closest:value=>value.includes(selector)?target:value==='button'?target:null};
+    click({target,preventDefault:()=>{prevented=true;},stopImmediatePropagation:()=>{stopped=true;}});
+    assert.equal(stopped,false,`${selector} auth control event akışında kalmalı`);assert.equal(prevented,false);
+  }
+  let recoverySubmitStopped=false;
+  submit({target:{id:'cloud-password-recovery-form',dataset:{}},preventDefault:()=>{recoverySubmitStopped=true;},stopImmediatePropagation:()=>{recoverySubmitStopped=true;}});
+  assert.equal(recoverySubmitStopped,false,'Enter/klavye submit olayı parola yenileme formuna ulaşmalı');
+  let ordinaryWriteStopped=false;
+  submit({target:{id:'supplier-form',dataset:{}},preventDefault:()=>{ordinaryWriteStopped=true;},stopImmediatePropagation:()=>{ordinaryWriteStopped=true;}});
+  assert.equal(ordinaryWriteStopped,true,'kayıt düzenleme izni olmayan viewer engeli korunmalı');
+  a.currentUser.role='admin';let adminStopped=false;
+  click({target:{closest:()=>({})},preventDefault:()=>{adminStopped=true;},stopImmediatePropagation:()=>{adminStopped=true;}});
+  assert.equal(adminStopped,false,'yönetici auth kontrolleri normal çalışmalı');
 });

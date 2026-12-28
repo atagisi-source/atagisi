@@ -21084,6 +21084,22 @@ ${suffix}`;
   // src/supabase-client.js
   window.rehberSupabaseConnection = { state: "initializing" };
   var initializeRequest = null;
+  function withTimeout2(operation, timeoutMs, message, onTimeout = () => {
+  }) {
+    let timer;
+    return Promise.race([
+      Promise.resolve().then(operation),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          try {
+            onTimeout();
+          } catch {
+          }
+          reject(new Error(message));
+        }, timeoutMs);
+      })
+    ]).finally(() => clearTimeout(timer));
+  }
   async function initializeSupabase() {
     if (window.rehberSupabase) return window.rehberSupabase;
     if (initializeRequest) return initializeRequest;
@@ -21092,9 +21108,15 @@ ${suffix}`;
         if (location.protocol === "file:") {
           throw new Error("Bulut ba\u011Flant\u0131s\u0131 i\xE7in uygulamay\u0131 masa\xFCst\xFC k\u0131sa yolundan veya http://localhost:4173 adresinden a\xE7\u0131n. index.html dosyas\u0131n\u0131 do\u011Frudan a\xE7\u0131nca bulut ba\u011Flant\u0131s\u0131 \xE7al\u0131\u015Fmaz.");
         }
-        const response = await fetch(window.rehberApiUrl("/api/supabase-config"), { cache: "no-store" });
+        const controller = new AbortController();
+        const response = await withTimeout2(
+          () => fetch(window.rehberApiUrl("/api/supabase-config"), { cache: "no-store", signal: controller.signal }),
+          12e3,
+          "Bulut ba\u011Flant\u0131s\u0131 zaman a\u015F\u0131m\u0131na u\u011Frad\u0131. \u0130nternetinizi kontrol edip yeniden deneyin.",
+          () => controller.abort()
+        );
         if (!response.ok) throw new Error("Supabase ayar\u0131 okunamad\u0131.");
-        const config = await response.json();
+        const config = await withTimeout2(() => response.json(), 5e3, "Bulut ayar\u0131 okunamad\u0131. Yeniden deneyin.");
         if (!config.configured) {
           window.rehberSupabaseConnection = { state: "not-configured" };
           window.dispatchEvent(new CustomEvent("rehber-supabase-not-configured"));
@@ -21103,14 +21125,20 @@ ${suffix}`;
         const client = createClient(config.url, config.publishableKey, {
           auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
         });
-        const { error } = await client.auth.getSession();
+        const { data, error } = await withTimeout2(
+          () => client.auth.getSession(),
+          12e3,
+          "Oturum kontrol\xFC zaman a\u015F\u0131m\u0131na u\u011Frad\u0131. Ba\u011Flant\u0131y\u0131 kontrol edip yeniden deneyin."
+        );
         if (error) throw error;
+        window.rehberSupabaseInitialSession = data?.session || null;
         window.rehberSupabase = client;
         window.rehberSupabaseConnection = { state: "reachable", url: config.url };
         window.dispatchEvent(new CustomEvent("rehber-supabase-ready"));
         return client;
       } catch (error) {
-        window.rehberSupabaseConnection = { state: "error", message: error?.message || "Supabase ba\u011Flant\u0131s\u0131 ba\u015Flat\u0131lamad\u0131." };
+        const message = /timed out|zaman aşımına uğradı/i.test(String(error?.message || "")) ? error.message : "Bulut ba\u011Flant\u0131s\u0131 kurulamad\u0131. \u0130nternetinizi kontrol edip yeniden deneyin.";
+        window.rehberSupabaseConnection = { state: "error", message };
         window.dispatchEvent(new CustomEvent("rehber-supabase-error"));
         return null;
       }

@@ -4,9 +4,10 @@
   'use strict';
 
   const app = window.rehberAppApi;
-  const state = { client: null, session: null, revision: null, active: false, blocked: false, queue: Promise.resolve(), timer: null, poll: null, row: null, seenSession: '', loadingFor: '', inviteActivation: null, passwordRecoveryActive: false, recoveryUserId: '', syncedHash: null };
+  const state = { client: null, session: null, revision: null, active: false, blocked: false, queue: Promise.resolve(), timer: null, poll: null, row: null, seenSession: '', loadingFor: '', inviteActivation: null, passwordRecoveryActive: false, recoveryUserId: '', syncedHash: null, initializing: false, authTasks: new Map() };
   const recoveryIntent = window.rehberRecoveryIntent.create(window.sessionStorage);
   let recoveryEventUserId = '';
+  let recoveryExitPending = false;
   // Keep pre-permission local work only in memory. A map lets an account switch
   // return to its own recovery prompt without exposing another account's data.
   const deferredRoleSnapshots = new Map();
@@ -29,6 +30,13 @@
   let syncMeta = {};
   try { syncMeta = JSON.parse(localStorage.getItem(syncMetaKey) || '{}') || {}; } catch {}
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function withTimeout(operation, timeoutMs, message) {
+    let timer;
+    return Promise.race([
+      Promise.resolve().then(operation),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), timeoutMs); })
+    ]).finally(() => clearTimeout(timer));
+  }
   const counts = summary => `${summary.models} modeller · ${summary.batteryUnits} seri numaralı akü · ${summary.customers} müşteri · ${summary.sales} satış · ${summary.suppliers} tedarikçi`;
   const stateCounts = snapshot => {
     const arrays = Object.fromEntries(Object.entries(snapshot || {}).filter(([, value]) => Array.isArray(value)));
@@ -144,7 +152,11 @@
     }
     if (state.inviteActivation) return state.inviteActivation;
     state.inviteActivation = (async () => {
-      const { data, error } = await state.client.rpc('accept_rehber_employee_invite', { p_code: code });
+      const { data, error } = await withTimeout(
+        () => state.client.rpc('accept_rehber_employee_invite', { p_code: code }),
+        15000,
+        'Davet doğrulaması zaman aşımına uğradı. Bağlantıyı kontrol edip yeniden giriş yapın.'
+      );
       if (error) {
         if (/farklı bir e-posta adresi için oluşturulmuş/i.test(String(error.message || ''))) {
           localStorage.removeItem(pendingInviteKey);
@@ -172,7 +184,7 @@
     if(/already registered|user already exists/.test(message))return 'Bu e-posta ile hesap zaten var. Giriş yapmayı deneyin.';
     if(code==='over_email_send_rate_limit'||/email rate limit exceeded/.test(message))return 'E-posta gönderim sınırına ulaşıldı. Yeni aktivasyon e-postası istemeyin; gelen kutusu ve gereksiz klasörünü kontrol edin, daha sonra tek sefer deneyin.';
     if(/rate limit|too many requests/.test(message))return 'Kısa sürede çok fazla deneme yapıldı. Bir süre bekleyip tek seferde yeniden deneyin.';
-    if(/network|fetch|timeout|failed to connect|load failed/.test(message))return 'Bağlantı kurulamadı. İnternetinizi kontrol edip yeniden deneyin.';
+    if(/network|fetch|timeout|timed out|zaman aşım|failed to connect|load failed/.test(message))return 'Bağlantı yanıt vermedi. İnternetinizi kontrol edip yeniden deneyin.';
     if(mode==='recovery')return 'Parola güncellenemedi. Farklı bir parola girip yeniden deneyin; sorun sürerse parola yenileme bağlantısını tekrar açın.';
     return mode==='register'?'Hesap oluşturulamadı. E-posta ve davet bilgilerini kontrol edin.':'Giriş yapılamadı. Bilgileri kontrol edip yeniden deneyin.';
   }
@@ -205,7 +217,7 @@
     const dismiss = required ? '' : '<button type="button" class="btn outline" data-cloud-close>Kapat</button>';
     const linkedInvite=localStorage.getItem(pendingInviteKey)||'';
     const inviteCodeField=linkedInvite?`<input type="hidden" name="inviteCode" value="${esc(linkedInvite)}">`:`<div class="field"><label for="cloud-register-code">Eski davet kodu</label><input id="cloud-register-code" name="inviteCode" autocomplete="off" autocapitalize="characters" required></div>`;
-    const connectionNote=message&&message!=='İşletme kayıtlarına erişmek için giriş yapın.'?`<p class="form-note" role="status">${esc(message.includes('E-posta')||message.includes('parola')||message.includes('davet')?message:'Giriş işlemi tamamlanamadı. Bilgilerinizi ve bağlantınızı kontrol edip yeniden deneyin.')}</p>`:'';
+    const connectionNote=message&&message!=='İşletme kayıtlarına erişmek için giriş yapın.'?`<p class="form-note" role="status">${esc(/E-posta|parola|davet|zaman aşım|yanıt vermedi|bağlantı/i.test(message)?message:'Giriş işlemi tamamlanamadı. Bilgilerinizi ve bağlantınızı kontrol edip yeniden deneyin.')}</p>`:'';
     const root = modal('Oturum aç', `<div class="auth-brand"><span class="auth-brand-mark" aria-hidden="true">R</span><div><strong>Rehber Oto Teknoloji</strong><span>İşletme Yönetim Sistemi</span></div></div><p class="auth-intro">İşletme kayıtlarınıza erişmek için hesabınızla giriş yapın.</p>${connectionNote}<form id="cloud-login-form"><div class="field"><label for="cloud-login-email">E-posta</label><input id="cloud-login-email" type="email" name="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required></div><div class="field"><label for="cloud-login-password">Parola</label><div class="auth-password-control"><input id="cloud-login-password" type="password" name="password" autocomplete="current-password" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-login-password" aria-label="Parolayı göster" aria-pressed="false">Göster</button></div></div><button type="button" class="auth-link auth-reset-link" id="cloud-reset-password">Parolamı unuttum</button><div class="form-actions">${dismiss}<button type="submit" class="btn primary">Giriş yap</button></div></form><div class="auth-register-prompt"><span>${linkedInvite?'Yönetici davet bağlantısı bulundu.':'Personel davetiniz mi var?'}</span><button type="button" class="auth-link" id="cloud-show-register">${linkedInvite?'Hesabı etkinleştir':'Davet bağlantısı ile hesap aç'}</button></div><form id="cloud-register-form" hidden><div class="auth-register-heading"><strong>Personel hesabını etkinleştir</strong><button type="button" class="auth-link" id="cloud-back-to-login">Girişe dön</button></div><p class="form-note">Davet edilen e-posta adresini girip kendi parolanızı belirleyin. Bağlantı tek kullanımlıktır.</p><div class="field"><label for="cloud-register-email">Davet e-postası</label><input id="cloud-register-email" type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" required></div>${inviteCodeField}<div class="field"><label for="cloud-register-password">Yeni parola</label><div class="auth-password-control"><input id="cloud-register-password" type="password" name="password" autocomplete="new-password" aria-describedby="cloud-register-password-help" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-register-password" aria-label="Parolayı göster" aria-pressed="false">Göster</button></div><small id="cloud-register-password-help" aria-live="polite">En az 8 karakter</small></div><div class="field"><label for="cloud-register-confirm">Yeni parola tekrar</label><div class="auth-password-control"><input id="cloud-register-confirm" type="password" name="confirmPassword" autocomplete="new-password" aria-describedby="cloud-register-confirm-help" required><button type="button" class="auth-password-toggle" data-password-toggle="cloud-register-confirm" aria-label="Parola tekrarını göster" aria-pressed="false">Göster</button></div><small id="cloud-register-confirm-help" role="status" aria-live="polite"></small></div><div class="form-actions"><button type="submit" class="btn primary">Hesabı etkinleştir</button></div></form>`, { locked: required });
     bindPasswordToggle(root);
     const loginForm=root.querySelector('#cloud-login-form');
@@ -239,9 +251,20 @@
     loginForm.addEventListener('submit', async event => {
       event.preventDefault();const button=loginForm.querySelector('button[type="submit"]'),form=new FormData(loginForm);loginForm.querySelector('.auth-feedback')?.remove();button.disabled=true;button.textContent='Giriş yapılıyor…';
       try {
-        const { error } = await state.client.auth.signInWithPassword({ email: String(form.get('email')).trim(), password: String(form.get('password')) });
+        const { data, error } = await withTimeout(
+          () => state.client.auth.signInWithPassword({ email: String(form.get('email')).trim(), password: String(form.get('password')) }),
+          20000,
+          'Giriş isteği zaman aşımına uğradı. İnternetinizi kontrol edip yeniden deneyin.'
+        );
         if (error) throw error;
-        if (!required) closeModal();else { button.textContent = 'Oturum doğrulanıyor…'; button.disabled = true; }
+        if (!required) closeModal();else {
+          const session=data?.session;
+          if(!session?.user?.id)throw new Error('Giriş oturumu doğrulanamadı. Giriş ekranından yeniden deneyin.');
+          button.textContent = 'Oturum doğrulanıyor…'; button.disabled = true;
+          const authTask=state.authTasks.get(session.user.id);
+          await withTimeout(() => authTask || handleSession(session), 25000, 'Oturum açıldı ancak işletme bağlantısı zaman aşımına uğradı. Yeniden giriş yapın.');
+          if(button.isConnected){button.disabled=false;button.textContent='Giriş yap';authFeedback(loginForm,'Oturum doğrulanamadı. Bağlantıyı kontrol edip yeniden deneyin.','error');}
+        }
       } catch (error) {
         button.disabled=false;button.textContent='Giriş yap';authFeedback(loginForm,friendlyAuthError(error),'error');
       }
@@ -277,10 +300,16 @@
     const recoveryPasswordHelp=root.querySelector('#cloud-recovery-password-help');
     const recoveryConfirmHelp=root.querySelector('#cloud-recovery-confirm-help');
     const recoverySubmit=root.querySelector('#cloud-password-recovery-form button[type="submit"]');
+    const leaveRecovery=async message=>{
+      recoveryIntent.clear();state.passwordRecoveryActive=false;state.recoveryUserId='';state.session=null;state.seenSession='';state.loadingFor='';
+      recoveryExitPending=true;
+      const signOutPromise=Promise.resolve().then(()=>state.client.auth.signOut()).catch(()=>{});
+      signOutPromise.then(()=>{recoveryExitPending=false;});
+      try{await withTimeout(()=>signOutPromise,7000,'Oturum kapatma yanıt vermedi.');}catch{}
+      openLogin(message,true);
+    };
     root.querySelector('#cloud-recovery-cancel').addEventListener('click', async () => {
-      recoveryIntent.clear(); state.passwordRecoveryActive=false; state.recoveryUserId=''; state.session=null; state.seenSession=''; state.loadingFor='';
-      try { await state.client.auth.signOut(); } catch {}
-      openLogin('Parola yenileme iptal edildi. Giriş ekranından oturum açın.', true);
+      await leaveRecovery('Parola yenileme iptal edildi. Giriş ekranından oturum açın.');
     });
     const recoverySubmitGate=window.rehberRecoveryIntent.createSubmitGate();
     let recoveryLastPointerActivation=0;
@@ -313,22 +342,19 @@
         recoveryIntent.clear();
         state.seenSession='';state.loadingFor='';
         const successRoot=modal('Parola güncellendi',`<div class="auth-brand"><span class="auth-brand-mark" aria-hidden="true">R</span><div><strong>Rehber Oto Teknoloji</strong><span>Güvenli hesap yenileme</span></div></div><p class="form-note" role="status">Yeni parolanız kaydedildi. Giriş ekranına dönüp yeni parolanızla oturum açın.</p><div class="form-actions"><button type="button" class="btn primary" id="cloud-recovery-finish">Giriş ekranına dön</button></div>`,{locked:true});
-        successRoot.querySelector('#cloud-recovery-finish').addEventListener('click',()=>{
-          recoveryIntent.clear();state.passwordRecoveryActive=false;state.recoveryUserId='';state.session=null;state.seenSession='';state.loadingFor='';
-          try { void state.client.auth.signOut(); } catch {}
-          openLogin('Yeni parolanız kaydedildi. Yeni parolanızla giriş yapın.',true);
-        });
+        successRoot.querySelector('#cloud-recovery-finish').dataset.authControl='true';
+        successRoot.querySelector('#cloud-recovery-finish').addEventListener('click',()=>{void leaveRecovery('Yeni parolanız kaydedildi. Yeni parolanızla giriş yapın.');});
       }
       catch(error){
         if(error?.code==='rehber_password_update_timeout'){
           const actions=form.querySelector('.form-actions');
           const feedback=authFeedback(form,'Sunucudan 30 saniye içinde yanıt alınamadı. Parola değişikliği tamamlanmış olabilir. Bir dakika bekleyin, sonra yeni parolanızla giriş yapın. Giriş olmazsa parola yenilemeyi yeniden başlatın.','error');form.prepend(feedback);
-          const finish=document.createElement('button');finish.type='button';finish.className='btn outline';finish.textContent='Giriş ekranına dön';
-          finish.addEventListener('click',()=>{recoveryIntent.clear();state.passwordRecoveryActive=false;state.recoveryUserId='';state.session=null;state.seenSession='';state.loadingFor='';try{void state.client.auth.signOut();}catch{}openLogin('İşlemin sonucu doğrulanamadı. Bir dakika sonra yeni parolanızla giriş yapın.',true);});
+          const finish=document.createElement('button');finish.type='button';finish.className='btn outline';finish.dataset.authControl='true';finish.textContent='Giriş ekranına dön';
+          finish.addEventListener('click',()=>{void leaveRecovery('İşlemin sonucu doğrulanamadı. Bir dakika sonra yeni parolanızla giriş yapın.');});
           actions?.append(finish);
         } else {
           const expired=/otp_expired|token.*(expired|invalid)|invalid jwt|session.*missing/i.test(String(error?.message||''))||String(error?.code||'')==='otp_expired';
-          if(expired){recoveryIntent.clear();state.passwordRecoveryActive=false;state.recoveryUserId='';state.session=null;try{void state.client.auth.signOut();}catch{}openLogin(window.rehberRecoveryIntent.passwordErrorMessage(error),true);return;}
+          if(expired){await leaveRecovery(window.rehberRecoveryIntent.passwordErrorMessage(error));return;}
           recoverySubmitGate.finish();button.disabled=false;button.removeAttribute('aria-busy');button.textContent='Parolayı güncelle';const feedback=authFeedback(form,window.rehberRecoveryIntent.passwordErrorMessage(error),'error');form.prepend(feedback);
         }
       }
@@ -500,7 +526,11 @@
   }
 
   async function readWorkspace() {
-    const { data, error } = await state.client.rpc('get_rehber_workspace_state');
+    const { data, error } = await withTimeout(
+      () => state.client.rpc('get_rehber_workspace_state'),
+      15000,
+      'İşletme verileri 15 saniyede yanıt vermedi. İnternetinizi kontrol edip yeniden deneyin.'
+    );
     if (error) throw error;
     const row = Array.isArray(data) ? data[0] : data;
     if (!row) throw new Error('Supabase kuruluş üyeliği veya çalışma alanı bulunamadı.');
@@ -769,20 +799,38 @@
   }
 
   async function initialize() {
-    if (state.client || !window.rehberSupabase) return;
+    if (state.client || state.initializing || !window.rehberSupabase) return;
+    state.initializing = true;
     state.client = window.rehberSupabase;
     state.client.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_IN') recoveryExitPending=false;
       if (event === 'PASSWORD_RECOVERY' && session?.user?.id) { recoveryEventUserId = session.user.id; recoveryIntent.remember(session.user.id); }
-      if (event === 'SIGNED_OUT') { recoveryEventUserId = ''; recoveryIntent.clear(); state.passwordRecoveryActive = false; state.recoveryUserId = ''; }
-      setTimeout(() => { if (event === 'PASSWORD_RECOVERY' && session?.user) openPasswordRecovery(session); else handleSession(session); }, 0);
+      if (event === 'SIGNED_OUT') {
+        recoveryEventUserId = ''; recoveryIntent.clear(); state.passwordRecoveryActive = false; state.recoveryUserId = '';
+        if(recoveryExitPending)return;
+      }
+      const userId=session?.user?.id;
+      let task;
+      task=new Promise((resolve,reject)=>setTimeout(()=>{
+        Promise.resolve(event === 'PASSWORD_RECOVERY' && session?.user ? openPasswordRecovery(session) : handleSession(session)).then(resolve,reject);
+      },0));
+      if(userId)state.authTasks.set(userId,task);
+      task.then(()=>{if(userId&&state.authTasks.get(userId)===task)state.authTasks.delete(userId);},()=>{if(userId&&state.authTasks.get(userId)===task)state.authTasks.delete(userId);});
     });
-    const { data, error } = await state.client.auth.getSession();
-    if (error) {
-      const message = `Auth oturumu okunamadı: ${error.message}`;
+    try {
+      const initialSession = Object.prototype.hasOwnProperty.call(window, 'rehberSupabaseInitialSession')
+        ? window.rehberSupabaseInitialSession
+        : (await withTimeout(() => state.client.auth.getSession(), 12000, 'Oturum kontrolü zaman aşımına uğradı. Bağlantıyı kontrol edip yeniden deneyin.')).data?.session;
+      await withTimeout(() => handleSession(initialSession), 25000, 'İşletme oturumu zaman aşımına uğradı. Giriş ekranından yeniden deneyin.');
+    } catch (error) {
+      const message = /zaman aşım|yanıt vermedi/i.test(String(error?.message||''))
+        ? error.message
+        : 'Oturum başlatılamadı. İnternetinizi kontrol edip yeniden deneyin.';
       status('unavailable', { message });
       if (location.protocol !== 'file:') openLogin(message, true);
+    } finally {
+      state.initializing = false;
     }
-    else await handleSession(data.session);
   }
 
   async function staffRpc(name, params = {}) {

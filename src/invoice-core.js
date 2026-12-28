@@ -118,10 +118,13 @@
       if (!Number.isSafeInteger(group.quantity) || group.quantity < 1) throw Error('Fatura model miktarı doğrulanamadı.');
       const managementPerUnit = group.netReduction / group.quantity / 100;
       for (const lineIndex of group.lineIndexes) {
-        const line = lines[lineIndex], serials = Array.isArray(line.serials) ? line.serials : [];
-        if (serials.length !== line.quantity) throw Error(`${line.modelId}: seri numaraları fatura miktarıyla uyuşmuyor.`);
-        const netParts = proportionalAllocation(lineNet[lineIndex], Array.from({ length: line.quantity }, () => 1));
-        const vatParts = proportionalAllocation(lineVat[lineIndex], Array.from({ length: line.quantity }, () => 1));
+        const line = lines[lineIndex], quantity = Number(line.quantity);
+        const serials = Array.isArray(line.serials)
+          ? line.serials
+          : String(line.serials || '').split(/[\n,;]+/).map(value => value.trim()).filter(Boolean);
+        if (!Number.isSafeInteger(quantity) || quantity < 1 || serials.length !== quantity) throw Error(`${line.modelId}: seri numaraları fatura miktarıyla uyuşmuyor.`);
+        const netParts = proportionalAllocation(lineNet[lineIndex], Array.from({ length: quantity }, () => 1));
+        const vatParts = proportionalAllocation(lineVat[lineIndex], Array.from({ length: quantity }, () => 1));
         serials.forEach((serial, index) => {
           const item = itemBySerial.get(String(serial || '').trim().toLocaleUpperCase('tr-TR'));
           if (!item || item.modelId !== line.modelId) throw Error(`${serial || line.modelId}: faturaya bağlı seri kaydı eksik veya modeli farklı.`);

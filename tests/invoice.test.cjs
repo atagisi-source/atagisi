@@ -44,6 +44,13 @@ test('fiyat farkı örneği tam kuruşta maliyet ve KDV alacağını ayrı hesap
   assert.equal(result.modelAllocations.find(row=>row.modelId==='E11').quantity,7);
   assert.equal(result.itemChanges.filter(row=>row.modelId==='E11').length,7);
 });
+test('kaydedilmiş alış faturasındaki satır seri metinleri fiyat farkına bağlanır',()=>{
+  const {state,invoice}=priceDifferenceSetup();
+  invoice.lines.forEach(line=>{line.serials=line.serials.join('\n');});
+  const result=invoiceCore().preparePriceDifference({invoiceId:invoice.id,invoiceNo:'REH2026000000023',date:'2026-12-24',netAmount:'4049.84',vatRate:'20'},state);
+  assert.equal(result.itemChanges.length,20);
+  assert.equal(result.totalCents,485981);
+});
 test('fiyat farkı başka tedarikçi faturasıyla bağlanamaz, tekrarlanamaz veya maliyeti aşamaz',()=>{
   const {state,invoice}=priceDifferenceSetup(),base={invoiceId:invoice.id,invoiceNo:'REH2026000000023',date:'2026-12-25',netAmount:'4049.84',vatRate:'20'};
   assert.throws(()=>invoiceCore().preparePriceDifference({...base,supplierId:'other'},state),/aynı tedarikçiye/);

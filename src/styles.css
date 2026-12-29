@@ -668,9 +668,20 @@ tbody tr:hover td { background: #f7fbfe; }
 .partner-expense-line { display: grid; gap: 10px; margin-top: 10px; padding: 12px; border: 1px solid #dce7ef; border-radius: 10px; background: #fbfdff; }
 .partner-expense-line .form-grid { align-items: end; }
 .partner-expense-line .partner-line-remove { justify-self: start; align-self: end; }
+.workorder-personal-expenses { margin: 14px 0; padding: 12px; border: 1px solid #dce7ef; border-radius: 10px; background: #f8fbfd; }
+.workorder-personal-expenses h4 { margin: 0 0 8px; }
+.workorder-personal-expenses .summary-row small { display: block; margin-top: 3px; color: var(--muted); font-size: .72rem; }
+.workorder-expense-choices { display: grid; gap: 8px; max-height: min(48vh, 420px); overflow: auto; }
+.workorder-expense-choice { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: start; gap: 10px; padding: 11px; border: 1px solid #dce7ef; border-radius: 9px; background: #fff; cursor: pointer; }
+.workorder-expense-choice input { margin-top: 3px; accent-color: var(--blue); }
+.workorder-expense-choice span { min-width: 0; }
+.workorder-expense-choice strong, .workorder-expense-choice small { display: block; overflow-wrap: anywhere; }
+.workorder-expense-choice small { margin-top: 3px; color: var(--muted); line-height: 1.45; }
+.workorder-expense-choice.disabled { opacity: .58; cursor: not-allowed; }
 @media (max-width: 620px) {
   .partner-expense-line { padding: 10px; }
   .partner-expense-lines-head { align-items: flex-start; flex-direction: column; }
+  .workorder-expense-choice { padding: 10px; }
 }
 @media (max-width: 980px) {
   .topbar .global-search { max-width: 420px; }

@@ -169,15 +169,15 @@ test('parola yenileme isteği süresiz yüklenmez ve belirsiz sonucu güvenle a�
   assert.match(cloud, /Bir dakika bekleyin, sonra yeni parolanızla giriş yapın/);
   assert.match(cloud, /finish\.textContent='Giriş ekranına dön'/);
   assert.match(index, /src\/cloud-sync\.js\?v=26/);
-  assert.match(worker, /rehber-oto-shell-v84/);
+  assert.match(worker, /rehber-oto-shell-v85/);
   assert.match(worker, /\/src\/invoice-core\.js\?v=5/);
   assert.match(index, /src\/invoice-core\.js\?v=5/);
   assert.match(worker, /\/src\/cloud-sync\.js\?v=26/);
   assert.match(index, /src\/cloud-sync\.js\?v=26/);
   assert.match(index, /src\/supabase-client\.bundle\.js\?v=4/);
   assert.match(worker, /\/src\/supabase-client\.bundle\.js\?v=4/);
-  assert.match(index, /src\/app\.js\?v=97/);
-  assert.match(worker, /\/src\/app\.js\?v=97/);
+  assert.match(index, /src\/app\.js\?v=98/);
+  assert.match(worker, /\/src\/app\.js\?v=98/);
   assert.match(cloud, /code==='same_password'/);
   assert.match(cloud, /mevcut parolanızla aynı\. Farklı bir parola seçin/);
   assert.match(cloud, /Parolalar eşleşmiyor\. İki alanı aynı girin/);
@@ -187,6 +187,8 @@ test('parola yenileme isteği süresiz yüklenmez ve belirsiz sonucu güvenle a�
   assert.match(styles, /\.workorder-expense-choices\s*\{[^}]*overflow:\s*auto/);
   assert.match(app, /data-action="workorder-expense-link"/);
   assert.match(app, /workorder-expense-link':'cash'/);
+  assert.match(app, /function showWorkOrder\(id\)[\s\S]*?const root=modal\(/);
+  assert.match(app, /function showWorkOrder\(id\)[\s\S]*?\$\('#workorder-undo',root\)/);
   assert.match(app, /\.\.\.\(current\?\.workOrderId\?\{workOrderId:current\.workOrderId\}:\{\}\)/);
   assert.match(styles, /@media \(min-width: 761px\) and \(max-width: 980px\)/);
   assert.match(styles, /\.topbar-session\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto auto/s);

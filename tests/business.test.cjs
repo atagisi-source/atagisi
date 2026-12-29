@@ -6,14 +6,16 @@ const path = require('node:path');
 
 function app() {
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
-  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; printDocument = (title,body) => printedReports.push({title,body}); globalThis.testApi = { db, currentUser, dashboardView, reportsView, suppliersView, paymentMethodTotals, reportScrapForecast, physicalStockGrossValue, exportReportCsv, printReportSummary, getDb: () => db, save, resetEmpty, restoreReset, normalize, validateBackupCandidate, importBackupData, modelFields, modelDuplicate, balance, partnerBalance, partnerPaidTotal, supplierBalance, supplierPaidBreakdown, supplierPaidTotal, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, markPurchaseInvoicePaid, recordPriceDifference, recordPriceDifferenceReceipt, reversePriceDifferenceReceipt, reversePriceDifference, priceDifferenceSettlement, currentItemGrossCost, currentSaleCost, supplierOpenDebts, undoPurchaseInvoice, recordSale, recordSaleBatch, recordQuickWorkOrder, appendInventoryConsumption, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeSupplierReconciliation, financeExpenseTotals, financeExpenseCategoryRows, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, stockPlanning, suggestedSalePriceForMargin, findVartaStockModel, netProfitReport, partnerExpenseBreakdown, updateWorkOrderExpenseLinks, workOrderTotals, appointmentCapacityState, activeServiceWorkOrders, appointmentDaySummary, appointmentMonthDates, setAppointmentCalendarDate, appointmentsView, setAppointmentDate: day => { appointmentSelectedDate = day; appointmentCalendarMonth = day.slice(0,7); }, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setReportPeriod: (from,to) => { reportFrom=from; reportTo=to; }, setQuery: value => { query = value; } };');
+  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; printDocument = (title,body) => printedReports.push({title,body}); globalThis.testApi = { db, currentUser, dashboardView, reportsView, suppliersView, paymentMethodTotals, reportScrapForecast, physicalStockGrossValue, exportReportCsv, printReportSummary, getDb: () => db, save, resetEmpty, restoreReset, normalize, validateBackupCandidate, importBackupData, modelFields, modelDuplicate, balance, partnerBalance, partnerPaidTotal, supplierBalance, supplierPaidBreakdown, supplierPaidTotal, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, markPurchaseInvoicePaid, recordPriceDifference, recordPriceDifferenceReceipt, reversePriceDifferenceReceipt, reversePriceDifference, priceDifferenceSettlement, currentItemGrossCost, currentSaleCost, supplierOpenDebts, undoPurchaseInvoice, recordSale, recordSaleBatch, recordQuickWorkOrder, appendInventoryConsumption, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeSupplierReconciliation, financeExpenseTotals, financeExpenseCategoryRows, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, stockPlanning, suggestedSalePriceForMargin, findVartaStockModel, netProfitReport, partnerExpenseBreakdown, updateWorkOrderExpenseLinks, showWorkOrder, openWorkOrderExpenseLink, workOrderTotals, appointmentCapacityState, activeServiceWorkOrders, appointmentDaySummary, appointmentMonthDates, setAppointmentCalendarDate, appointmentsView, setAppointmentDate: day => { appointmentSelectedDate = day; appointmentCalendarMonth = day.slice(0,7); }, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setReportPeriod: (from,to) => { reportFrom=from; reportTo=to; }, setQuery: value => { query = value; } };');
   assert.notEqual(instrumented, source);
   const values = new Map();
   const savedEvents = [];
   const documentListeners = [];
   const printedReports = [], downloadBlobs = [], downloads = [];
+  const modalNodes = [];
   class TestBlob { constructor(parts, options) { this.parts = parts; this.type = options?.type || ''; } async text() { return this.parts.join(''); } }
-  const context = { document: { addEventListener: (type, callback, options) => documentListeners.push({ type, callback, options }), createElement: () => ({ href: '', download: '', click() { downloads.push({ href: this.href, download: this.download }); } }) }, URL: { createObjectURL: blob => { downloadBlobs.push(blob); return `blob:test-${downloadBlobs.length}`; }, revokeObjectURL: () => {} }, Blob: TestBlob, setTimeout: () => 0, printedReports, window: { isSecureContext: true, dispatchEvent: event => savedEvents.push(event), addEventListener: () => {}, print: () => {} }, CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options?.detail; } }, InvoiceCore: require('../src/invoice-core.js'), localStorage: { getItem: key => values.get(key) ?? null, setItem: (key,value) => values.set(key,String(value)), removeItem: key => values.delete(key) }, confirm: () => true, prompt: () => 'Yanlış teslim', structuredClone, Intl, Date, Math, Number, String, Array, Object, JSON };
+  const makeElement = () => { const element = { href: '', download: '', className: '', innerHTML: '', handlers: {}, classList: { add() {} }, addEventListener(type, callback) { this.handlers[type] = callback; }, querySelector(selector) { if (selector === '#workorder-expense-link-form') { this.form ||= { submitHandler: null, inputs: [], addEventListener(type, callback) { if (type === 'submit') this.submitHandler = callback; }, querySelectorAll() { return this.inputs; } }; return this.form; } return null; }, querySelectorAll() { return []; }, remove() { this.removed = true; }, click() { downloads.push({ href: this.href, download: this.download }); } }; return element; };
+  const context = { document: { addEventListener: (type, callback, options) => documentListeners.push({ type, callback, options }), createElement: makeElement, body: { append: node => modalNodes.push(node) } }, URL: { createObjectURL: blob => { downloadBlobs.push(blob); return `blob:test-${downloadBlobs.length}`; }, revokeObjectURL: () => {} }, Blob: TestBlob, setTimeout: () => 0, printedReports, window: { isSecureContext: true, dispatchEvent: event => savedEvents.push(event), addEventListener: () => {}, print: () => {} }, CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options?.detail; } }, InvoiceCore: require('../src/invoice-core.js'), localStorage: { getItem: key => values.get(key) ?? null, setItem: (key,value) => values.set(key,String(value)), removeItem: key => values.delete(key) }, confirm: () => true, prompt: () => 'Yanlış teslim', structuredClone, Intl, Date, Math, Number, String, Array, Object, JSON };
   vm.createContext(context);
   vm.runInContext(instrumented, context);
   context.testApi.storage = values;
@@ -22,6 +24,7 @@ function app() {
   context.testApi.printedReports = printedReports;
   context.testApi.downloadBlobs = downloadBlobs;
   context.testApi.downloads = downloads;
+  context.testApi.modalNodes = modalNodes;
   return context.testApi;
 }
 
@@ -248,6 +251,35 @@ test('iş emri bağlantısı dönem kârını izler, çözülünce gider kendi d
   assert.throws(()=>a.updateWorkOrderExpenseLinks('wo-b',['pe']),/başka iş emrine bağlı/);assert.equal(db.partnerExpenses[0].workOrderId,'wo-a');
   a.updateWorkOrderExpenseLinks('wo-a',[]);const unlinked=a.netProfitReport(null,{from:'2026-12-30',to:'2026-12-30'});assert.equal(unlinked.partnerExpenseRows[0].cost,1000);assert.equal(unlinked.workOrderRows.length,0);
   assert.throws(()=>a.updateWorkOrderExpenseLinks('wo-a',['pe','pe']),/birden fazla seçilemez/);assert.equal(db.partnerExpenses[0].workOrderId,undefined);
+});
+
+test('iş emri ayrıntı penceresi açılır ve arayüzden üç şahsi gider iki emre bağlanır',()=>{
+  const a=app(),db=a.getDb(),range={from:'2026-12-29',to:'2026-12-29'};
+  db.partnerAccounts=[{id:'staff',name:'Sentetik teknisyen',openingBalance:0}];
+  db.partnerExpenses=[
+    {id:'pe-13150',partnerId:'staff',date:'2026-12-29',amount:13150,lines:[{quantity:1,unitAmount:13150,vatRate:20,category:'Parça'}]},
+    {id:'pe-580',partnerId:'staff',date:'2026-12-29',amount:580,lines:[{quantity:1,unitAmount:580,vatRate:20,category:'Sarf'}]},
+    {id:'pe-2400',partnerId:'staff',date:'2026-12-29',amount:2400,lines:[{quantity:1,unitAmount:2400,vatRate:20,category:'Parça'}]}
+  ];
+  db.workOrders=[
+    {id:'wo-a',number:'IS-20261229-001',customerId:'customer',date:'2026-12-29',stage:'completed',module:'general',title:'Sentetik servis A',laborPrice:40000,laborVatRate:20,laborCost:0,lines:[]},
+    {id:'wo-b',number:'IS-20261229-002',customerId:'customer',date:'2026-12-29',stage:'completed',module:'general',title:'Sentetik servis B',laborPrice:12000,laborVatRate:20,laborCost:0,lines:[]}
+  ];
+  a.save();const partnerBalanceBefore=a.partnerBalance('staff'),partnerPaidBefore=a.partnerPaidTotal('staff');
+  a.showWorkOrder('wo-a');
+  const detail=a.modalNodes.at(-1);assert.match(detail.innerHTML,/IS-20261229-001 · ayrıntı/);assert.match(detail.innerHTML,/Sentetik servis A/);assert.match(detail.innerHTML,/Şahsi ödemeli giderler · 0/);assert.match(detail.innerHTML,/Mevcut şahsi giderleri bağla \/ düzenle/);
+  const submitLinks=(orderId,ids)=>{a.openWorkOrderExpenseLink(orderId);const modal=a.modalNodes.at(-1),form=modal.querySelector('#workorder-expense-link-form');assert.ok(form,'gider bağlantı formu DOM içinde oluşmalı');assert.ok(form.submitHandler,'gider bağlantı formu submit handler almalı');form.inputs=ids.map(value=>({value,checked:true}));form.submitHandler({preventDefault(){},currentTarget:form});assert.equal(modal.removed,true,'kaydet sonrası bağlantı penceresi kapanmalı');};
+  submitLinks('wo-a',['pe-13150','pe-580']);
+  a.openWorkOrderExpenseLink('wo-b');const secondModal=a.modalNodes.at(-1);assert.match(secondModal.innerHTML,/value="pe-13150"[^>]*disabled/);assert.match(secondModal.innerHTML,/value="pe-580"[^>]*disabled/);
+  const secondForm=secondModal.querySelector('#workorder-expense-link-form');secondForm.inputs=[{value:'pe-2400',checked:true}];secondForm.submitHandler({preventDefault(){},currentTarget:secondForm});
+  assert.deepEqual(a.getDb().partnerExpenses.map(expense=>expense.workOrderId),['wo-a','wo-a','wo-b']);
+  assert.throws(()=>a.updateWorkOrderExpenseLinks('wo-b',['pe-13150']),/başka iş emrine bağlı/);
+  const report=a.netProfitReport(null,range),first=report.workOrderRows.find(row=>row.workOrder.id==='wo-a'),second=report.workOrderRows.find(row=>row.workOrder.id==='wo-b');
+  assert.deepEqual([first.grossRevenue,first.grossCost,first.revenue,first.cost,first.profit],[40000,13730,33333.33,11441.66,21891.67]);
+  assert.deepEqual([second.grossRevenue,second.grossCost,second.revenue,second.cost,second.profit],[12000,2400,10000,2000,8000]);
+  assert.equal(report.partnerExpenseRows.length,0,'üç gider tamamlanmış iki iş emrinde tek kez görünür');
+  assert.equal(a.partnerBalance('staff'),partnerBalanceBefore,'bağlama kişi cari borcunu değiştirmez');assert.equal(a.partnerPaidTotal('staff'),partnerPaidBefore,'bağlama şahsi geri ödeme toplamını değiştirmez');
+  a.showWorkOrder('wo-a');const refreshed=a.modalNodes.at(-1);assert.match(refreshed.innerHTML,/Şahsi ödemeli giderler · 2/);assert.match(refreshed.innerHTML,/₺13\.150,00/);assert.match(refreshed.innerHTML,/₺580,00/);
 });
 
 test('eksik KDV veya yetki iş emri giderini yanlış kâra katmaz',()=>{

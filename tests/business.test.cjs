@@ -6,7 +6,7 @@ const path = require('node:path');
 
 function app() {
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
-  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; printDocument = (title,body) => printedReports.push({title,body}); globalThis.testApi = { db, currentUser, dashboardView, reportsView, reportScrapForecast, physicalStockGrossValue, exportReportCsv, printReportSummary, getDb: () => db, save, resetEmpty, restoreReset, normalize, validateBackupCandidate, importBackupData, modelFields, modelDuplicate, balance, supplierBalance, supplierPaidBreakdown, supplierPaidTotal, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, markPurchaseInvoicePaid, recordPriceDifference, recordPriceDifferenceReceipt, reversePriceDifferenceReceipt, reversePriceDifference, priceDifferenceSettlement, currentItemGrossCost, currentSaleCost, supplierOpenDebts, undoPurchaseInvoice, recordSale, recordSaleBatch, recordQuickWorkOrder, appendInventoryConsumption, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeExpenseTotals, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, stockPlanning, suggestedSalePriceForMargin, findVartaStockModel, netProfitReport, appointmentCapacityState, activeServiceWorkOrders, appointmentDaySummary, appointmentMonthDates, setAppointmentCalendarDate, appointmentsView, setAppointmentDate: day => { appointmentSelectedDate = day; appointmentCalendarMonth = day.slice(0,7); }, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setReportPeriod: (from,to) => { reportFrom=from; reportTo=to; }, setQuery: value => { query = value; } };');
+  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; printDocument = (title,body) => printedReports.push({title,body}); globalThis.testApi = { db, currentUser, dashboardView, reportsView, suppliersView, paymentMethodTotals, reportScrapForecast, physicalStockGrossValue, exportReportCsv, printReportSummary, getDb: () => db, save, resetEmpty, restoreReset, normalize, validateBackupCandidate, importBackupData, modelFields, modelDuplicate, balance, supplierBalance, supplierPaidBreakdown, supplierPaidTotal, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, markPurchaseInvoicePaid, recordPriceDifference, recordPriceDifferenceReceipt, reversePriceDifferenceReceipt, reversePriceDifference, priceDifferenceSettlement, currentItemGrossCost, currentSaleCost, supplierOpenDebts, undoPurchaseInvoice, recordSale, recordSaleBatch, recordQuickWorkOrder, appendInventoryConsumption, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeSupplierReconciliation, financeExpenseTotals, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, stockPlanning, suggestedSalePriceForMargin, findVartaStockModel, netProfitReport, appointmentCapacityState, activeServiceWorkOrders, appointmentDaySummary, appointmentMonthDates, setAppointmentCalendarDate, appointmentsView, setAppointmentDate: day => { appointmentSelectedDate = day; appointmentCalendarMonth = day.slice(0,7); }, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setReportPeriod: (from,to) => { reportFrom=from; reportTo=to; }, setQuery: value => { query = value; } };');
   assert.notEqual(instrumented, source);
   const values = new Map();
   const savedEvents = [];
@@ -161,15 +161,81 @@ test('yeni peşin fiyat farkı maliyete dağıtılır ve tedarikçi alacağı ol
   const invoice=a.recordPurchaseInvoice({supplierId:'s',invoiceNo:'CASH-DIFF-2',date:'2026-12-24',payment:'credit',allocate:false,expected:{gross:100,discount:0,net:100,vat:20,total:120},lines:[{modelId:'m',quantity:1,unitPrice:100,gross:100,discountRate:0,discount:0,vatRate:20,vat:20,serials:'CASH-3'}]});
   const diff=a.recordPriceDifference({invoiceId:invoice.id,invoiceNo:'DIFF-2',date:'2026-12-25',netAmount:'10.00',vatRate:'20',settlementMode:'invoice_cost_reduction'});
   assert.equal(diff.settlementMode,'invoice_cost_reduction');assert.equal(a.getDb().supplierCredits.length,0);assert.equal(a.priceDifferenceSettlement(diff).status,'Maliyete işlendi');assert.equal(a.priceDifferenceSettlement(diff).open,0);
-  assert.equal(a.supplierBalance('s'),120);assert.equal(a.getDb().cashMovements.length,0);
+  assert.equal(a.supplierBalance('s'),108,'maliyete düşülen fiyat farkı açık tedarikçi borcunu azaltır');assert.equal(a.getDb().cashMovements.length,0);
 });
 
-test('tedarikçi toplam ödeneni ödenmiş fatura, maliyet indirimi ve fiili ödeme kayıtlarından doğru hesaplar',()=>{
+test('tedarikçi mutabakatı faturada ödendi durumunu fiili tarihlenmiş ödemeden ayırır ve fiyat indirimini bir kez düşer',()=>{
+  const a=app(),db=a.getDb();db.suppliers=[{id:'karat',name:'Karat'}];
+  db.purchaseInvoices=[
+    {id:'inv-1',supplierId:'karat',date:'2026-12-10',payment:'paid',totals:{total:11801758},priceDifferences:[]},
+    {id:'inv-2',supplierId:'karat',date:'2026-12-11',payment:'paid',totals:{total:1016377},priceDifferences:[]},
+    {id:'inv-3',supplierId:'karat',date:'2026-12-12',payment:'paid',totals:{total:9718681},priceDifferences:[{id:'diff',status:'active',settlementMode:'invoice_cost_reduction',totalAmount:4859.81}]},
+    {id:'outside',supplierId:'karat',date:'2027-01-01',payment:'paid',totals:{total:999900},priceDifferences:[]}
+  ];
+  db.supplierPayments=[];db.expenses=[];db.fixedAssets=[];db.items=[];db.cashAccounts=[];db.cashMovements=[];
+  const period=a.financeSupplierReconciliation({from:'2026-12-01',to:'2026-12-31'});
+  assert.equal(period.invoiceGross,225368.16);assert.equal(period.costReductions,4859.81);assert.equal(period.adjustedPurchases,220508.35);
+  assert.equal(period.paidInvoiceStatus,220508.35);assert.equal(period.paidInvoiceCount,3);assert.equal(period.actualPayments,0);
+  assert.match(a.reportsView(),/“Ödendi” işaretli faturalar · fatura tarihine göre · fiili ödeme tarihi bilinmiyor/);
+});
+
+test('tedarikçi fiili ödemesi ayrı tablolardan toplanır, aynı kasa hareketi iki kez sayılmaz ve tarihi bilinmeyen saklanır',()=>{
+  const a=app(),db=a.getDb();db.suppliers=[{id:'s',name:'Tedarikçi'}];
+  db.supplierPayments=[{id:'sp-1',supplierId:'s',date:'2026-12-10',amount:100}];
+  db.expenses=[{id:'exp',supplierId:'s',date:'2026-12-01',amount:80,payments:[{id:'ep-1',date:'2026-12-12',amount:30},{id:'ep-2',amount:10}]}];
+  db.fixedAssets=[{id:'asset',supplierId:'s',purchaseDate:'2026-12-01',amount:40,payments:[{id:'ap-1',date:'2026-12-13',amount:20}]}];
+  db.cashMovements=[{id:'cm-1',sourceType:'supplier_payment',sourceId:'sp-1',direction:'out',date:'2026-12-10',amount:100}];
+  const period=a.financeSupplierReconciliation({from:'2026-12-01',to:'2026-12-31'});
+  assert.equal(period.actualPayments,150);assert.equal(period.datedPaymentCount,3);assert.equal(period.undatedPayments,10);assert.equal(period.undatedPaymentCount,1);
+  assert.equal(a.financeExpenseTotals({from:'2026-12-01',to:'2026-12-31'}).supplierPayments,150);
+  db.supplierPayments[0].date='';
+  const noDate=a.financeSupplierReconciliation({from:'2026-12-01',to:'2026-12-31'});assert.equal(noDate.actualPayments,150,'bağlı gerçek kasa hareketi ödeme tarihini sağlar');
+});
+
+test('hurda alış bedeli akü cirosundan düşmez, belirsiz tedarikçi mahsubu gelir sayılmaz',()=>{
+  const a=app(),db=a.getDb();db.items=[{id:'i',serial:'BAT-1',modelId:'m',status:'sold',costPrice:2000}];
+  db.sales=[{id:'sale',itemId:'i',date:'2026-12-10',price:4500,vatRate:0,costSnapshot:2000,weightedAverageCostSnapshot:1000}];
+  db.scrapBatteries=[{id:'old',saleId:'sale',date:'2026-12-10',customerCredit:500,creditTreatment:'scrap_purchase',creditVatRate:0,status:'stock'},{id:'ambiguous',saleId:'sale',date:'2026-12-10',customerCredit:40,creditTreatment:'',status:'stock'}];
+  db.scrapMovements=[{id:'supplier-settlement',scrapId:'old',date:'2026-12-11',type:'supplier',amount:500,profitTreatment:''},{id:'confirmed-sale',scrapId:'old',date:'2026-12-12',type:'supplier',amount:200,profitTreatment:'sale',vatRate:0}];
+  const income=a.financeIncomeTotals({from:'2026-12-01',to:'2026-12-31'});
+  assert.equal(income.battery,4500);assert.equal(income.scrap,200);assert.equal(income.supplierOffsets,500);assert.equal(income.unresolvedCredits,40);
+  assert.equal(income.total,4700);const profit=a.netProfitReport(null,{from:'2026-12-01',to:'2026-12-31'});
+  assert.equal(profit.rows[0].excluded,true,'tanımsız eski akü işlemi net kârdan çıkarılır');assert.equal(profit.scrapRows.find(row=>row.movement.id==='supplier-settlement').excluded,true);
+});
+
+test('rapor kârı satış anındaki ağırlıklı ortalama maliyeti kullanır ve fiziksel stok değerini ayrı tutar',async()=>{
+  const a=app(),db=a.getDb();db.models=[{id:'a5',brand:'VARTA',code:'A5',name:'A5'},{id:'e11',brand:'VARTA',code:'E11',name:'E11'}];
+  db.items=[{id:'sold-a5',serial:'A5-1',modelId:'a5',status:'sold',costPrice:14330.99},{id:'sold-e11',serial:'E11-1',modelId:'e11',status:'sold',costPrice:0},...Array.from({length:39},(_,index)=>({id:`stock-${index}`,serial:`STOCK-${index}`,modelId:'a5',status:'stock',costPrice:index===0?206177.36:0}))];
+  db.sales=[{id:'sale-a5',itemId:'sold-a5',customerId:'c',date:'2026-12-20',price:14500,vatRate:20,costSnapshot:14330.99,purchaseVatRateSnapshot:0,weightedAverageCostSnapshot:11942.46},{id:'sale-e11',itemId:'sold-e11',customerId:'c',date:'2026-12-21',price:5500,vatRate:20,costSnapshot:0,purchaseVatRateSnapshot:0,weightedAverageCostSnapshot:2963.99}];
+  db.payments=[{id:'card',customerId:'c',date:'2026-12-21',type:'collection',method:'card',amount:20000}];
+  db.scrapBatteries=[{id:'scrap-1',brand:'İnci',capacity:'105 Ah',voltage:'12 V',status:'stock',date:'2026-12-20',customerCredit:0},{id:'scrap-2',brand:'VARTA',capacity:'74 Ah',voltage:'12 V',status:'stock',date:'2026-12-20',customerCredit:0}];
+  db.scrapPriceLists=[{id:'list',month:'2026-08',rates:[{capacityMin:100,capacityMax:110,unitPrice:1094},{capacityMin:70,capacityMax:80,unitPrice:758}]}];
+  a.db.expenses=[{id:'expense',date:'2026-12-22',category:'İşletme',amount:120,vatRate:20}];
+  const result=a.netProfitReport(null,{from:'2026-12-01',to:'2026-12-31'});
+  assert.equal(a.financeIncomeTotals({from:'2026-12-01',to:'2026-12-31'}).battery,20000);
+  assert.equal(a.financeIncomeTotals({from:'2026-12-01',to:'2026-12-31'}).scrap,0,'hurda tahmini gerçekleşmiş gelir değildir');
+  assert.equal(a.paymentMethodTotals({from:'2026-12-01',to:'2026-12-31'}).find(row=>row.key==='card').collections,20000);
+  assert.equal(result.rows[0].revenue,12083.33);assert.equal(result.rows[0].cost,11942.46);assert.equal(result.rows[0].profit,140.87);
+  assert.equal(result.rows[1].revenue,4583.33);assert.equal(result.rows[1].cost,2963.99);assert.equal(result.rows[1].profit,1619.34);
+  assert.equal(result.productProfit,1760.21);assert.equal(result.profit,1660.21,'KDV hariç 100 TL işletme gideri ürün kârından sonra ayrı düşer');assert.equal(a.physicalStockGrossValue(),206177.36);assert.equal(a.reportScrapForecast().total,1852);
+  const html=a.reportsView();assert.match(html,/Akü \+ katalog ürün kârı · KDV hariç/);assert.match(html,/İşletme giderleri sonrası hesaplanabilen fark/);assert.match(html,/₺1\.760,21/);assert.match(html,/₺1\.660,21/);assert.match(html,/₺206\.177,36/);assert.match(html,/Tahmini hurda geliri/);
+  a.exportReportCsv();const csv=await a.downloadBlobs[0].text();assert.match(csv,/Akü \+ katalog ürün kârı · KDV hariç;1760\.21/);assert.match(csv,/İşletme giderleri sonrası hesaplanabilen fark · KDV hariç;1660\.21/);assert.match(csv,/Alış faturaları · KDV dahil · fatura tarihi/);assert.match(csv,/Tahmini hurda geliri/);
+  a.printReportSummary();assert.match(a.printedReports[0].body,/Akü \+ katalog ürün kârı · KDV hariç/);assert.match(a.printedReports[0].body,/İşletme giderleri sonrası hesaplanabilen fark · KDV hariç[^<]*<\/td><td>₺1\.660,21/);assert.match(a.printedReports[0].body,/Tahmini hurda geliri/);
+});
+
+test('satış anındaki ağırlıklı maliyeti eksik satış kârda 0 varsayılmaz, inceleme bekler',()=>{
+  const a=app();a.db.items=[{id:'i',serial:'BAT-1',modelId:'m',status:'sold',costPrice:1000}];a.db.sales=[{id:'sale',itemId:'i',date:'2026-12-10',price:1500,vatRate:20,costSnapshot:1000,purchaseVatRateSnapshot:20}];a.db.returns=[{saleId:'sale',date:'2026-12-11',amount:1500}];
+  const report=a.netProfitReport(null,{from:'2026-12-01',to:'2026-12-31'});assert.equal(report.rows[0].excluded,true);assert.match(report.rows[0].status,/ağırlıklı ortalama maliyet eksik/);assert.equal(report.returnRows[0].excluded,true);assert.match(report.returnRows[0].status,/maliyet bilgisi eksik/);assert.equal(report.calculated.length,0);assert.equal(report.profit,0);
+  assert.match(a.reportsView(),/2 hareket inceleme bekliyor/);
+});
+
+test('tedarikçi fiili ödeme toplamı ödenmiş fatura durumundan ayrı hesaplanır',()=>{
   const a=app();a.db.suppliers=[{id:'s',name:'Tedarikçi'}];
   a.db.purchaseInvoices=[{id:'invoice',supplierId:'s',payment:'paid',totals:{total:9718681},priceDifferences:[{status:'active',settlementMode:'invoice_cost_reduction',totalAmount:4859.81},{status:'reversed',settlementMode:'invoice_cost_reduction',totalAmount:100}]}];
   a.db.supplierPayments=[{id:'payment',supplierId:'s',amount:100,roundingAdjustment:0.01}];
   a.db.expenses=[{id:'expense',supplierId:'s',amount:80,payments:[{amount:30},{amount:10}]}];a.db.fixedAssets=[{id:'asset',supplierId:'s',amount:30,payments:[{amount:20}]}];
-  const paid=a.supplierPaidBreakdown('s');assert.equal(paid.invoices,92327);assert.equal(paid.other,160);assert.equal(paid.total,92487);assert.equal(a.supplierPaidTotal('s'),92487);
+  const paid=a.supplierPaidBreakdown('s');assert.equal(paid.invoices,92327);assert.equal(paid.actual,160);assert.equal(paid.other,160);assert.equal(paid.total,160);assert.equal(a.supplierPaidTotal('s'),160);
+  const view=a.suppliersView();assert.match(view,/Faturada ödendi · durum/);assert.match(view,/Fiili ödeme kayıtları/);assert.doesNotMatch(view,/Toplam ödenen/);
 });
 
 test('rapor, CSV ve yazdırma stok değerinde aktif fiyat farkını uygular; bedelsiz ürünü ve satılmış seriyi doğru ayırır',async()=>{
@@ -187,7 +253,7 @@ test('rapor, CSV ve yazdırma stok değerinde aktif fiyat farkını uygular; bed
   a.exportReportCsv();const csv=await a.downloadBlobs[0].text();
   assert.match(csv,/Satılabilir stok değeri · fiyat farkı sonrası · KDV dahil;90/);
   assert.match(a.downloads[0].download,/^rehber-oto-finans-raporu-\d{4}-\d{2}-\d{2}\.csv$/);
-  a.printReportSummary();assert.match(a.printedReports[0].body,/Satılabilir stok değeri · fiyat farkı sonrası · KDV dahil<\/td><td>₺90,00/);
+  a.printReportSummary();assert.match(a.printedReports[0].body,/Satılabilir stok değeri · fiyat farkı sonrası · KDV dahil · güncel<\/td><td>₺90,00/);
 });
 
 test('rapor, CSV ve yazdırma güncel hurda tahminini ayrı gösterir; dönem, tahsilat ve satış kârını değiştirmez',async()=>{
@@ -206,8 +272,9 @@ test('rapor, CSV ve yazdırma güncel hurda tahminini ayrı gösterir; dönem, t
   assert.deepEqual(JSON.parse(JSON.stringify(a.netProfitReport(null,range).rows.map(row=>({saleId:row.sale.id,profit:row.profit})))),beforeProfit);
   assert.deepEqual({customerBalance:a.balance('c'),supplierBalance:a.supplierBalance('s'),cashMovements:db.cashMovements.length,invoices:db.purchaseInvoices.length,scrapMovements:db.scrapMovements.length},beforeAccounting);
   const html=a.reportsView();assert.match(html,/Tahmini hurda geliri/);assert.match(html,/₺1\.852,00/);assert.match(html,/Ağustos 2026 listesi · güncel hurda stoğu/);assert.match(html,/2 eşleşti · 0 bekliyor/);assert.match(html,/dönem filtresinden bağımsız/);assert.match(html,/tahsil edilmiş gelir, cari, kasa, fatura veya KDV hariç kâr toplamına eklenmez/);
-  a.exportReportCsv();const csv=await a.downloadBlobs[0].text();assert.match(csv,/Tahmini hurda geliri · Ağustos 2026 listesi · 2 eşleşti · 0 bekliyor · güncel stok · dönem filtresinden bağımsız;1852/);
-  a.printReportSummary();assert.match(a.printedReports[0].body,/Tahmini hurda geliri · Ağustos 2026 listesi · 2 eşleşti · 0 bekliyor · güncel stok · dönem filtresinden bağımsız<\/td><td>₺1\.852,00/);
+  const financeStart=html.indexOf('<h3>Genel finans tablosu</h3>'),financeProfit=html.indexOf('İşletme giderleri sonrası hesaplanabilen fark',financeStart),financeEstimate=html.indexOf('Tahmini hurda geliri (bilgi amaçlı, toplam dışı)',financeStart);assert.ok(financeProfit>=0&&financeEstimate>financeProfit,'tahmin Genel finans tablosunda toplamların altında ayrı görünür');
+  a.exportReportCsv();const csv=await a.downloadBlobs[0].text();assert.match(csv,/Tahmini hurda geliri \(bilgi amaçlı, toplam dışı\) · Ağustos 2026 listesi · 2 eşleşti · 0 bekliyor · güncel stok · dönem filtresinden bağımsız;1852/);assert.ok(csv.indexOf('Tahmini hurda geliri (bilgi amaçlı, toplam dışı)')>csv.indexOf('İşletme giderleri sonrası hesaplanabilen fark'));
+  a.printReportSummary();assert.match(a.printedReports[0].body,/İşletme giderleri sonrası hesaplanabilen fark · KDV hariç[\s\S]*?Tahmini hurda geliri \(bilgi amaçlı, toplam dışı\) · Ağustos 2026 listesi · 2 eşleşti · 0 bekliyor · güncel stok · dönem filtresinden bağımsız<\/td><td>₺1\.852,00/);
   a.disposeScrap('scrap-varta',{type:'unit',buyer:'Hurda alıcısı',amount:'758',date:'2026-08-20',vatRate:'20'});
   assert.equal(a.reportScrapForecast().total,1094);assert.equal(a.reportScrapForecast().summary.matched,1);assert.equal(a.financeIncomeTotals({from:'2026-08-01',to:'2026-08-31'}).scrap,758);
   assert.deepEqual(JSON.parse(JSON.stringify(a.netProfitReport(null,range).rows.map(row=>({saleId:row.sale.id,profit:row.profit})))),beforeProfit);
@@ -247,12 +314,12 @@ test('KARAT bedelsiz ürün maliyeti yalnız aynı modelin ücretli adetlerine d
 });
 
 test('KDV hariç kâr yalnız verisi yeterli satışlardan hesaplanır ve bedelsiz ürün sıfır maliyetlidir',()=>{
-  const a=app();a.db.items=[{id:'i1',costPrice:0,purchaseVatRate:''},{id:'i2',costPrice:6000,purchaseVatRate:20},{id:'i3',costPrice:1200,purchaseVatRate:''},{id:'i4',costPrice:1200,purchaseVatRate:20}];
-  a.db.sales=[{id:'free',itemId:'i1',customerId:'c',price:9289.51,vatRate:20,costSnapshot:0},{id:'paid',itemId:'i2',customerId:'c',price:7500,vatRate:20,costSnapshot:6000,purchaseVatRateSnapshot:20},{id:'missing',itemId:'i3',customerId:'c',price:2400,vatRate:20,costSnapshot:1200},{id:'scrap',itemId:'i4',customerId:'c',price:2400,vatRate:20,costSnapshot:1200},{id:'returned',itemId:'i4',customerId:'c',price:2400,vatRate:20,costSnapshot:1200}];
+  const a=app();a.db.items=[{id:'i1',costPrice:0,purchaseVatRate:'',freeOfCharge:true},{id:'i2',costPrice:6000,purchaseVatRate:20},{id:'i3',costPrice:1200,purchaseVatRate:''},{id:'i4',costPrice:1200,purchaseVatRate:20}];
+  a.db.sales=[{id:'free',itemId:'i1',customerId:'c',price:9289.51,vatRate:20,costSnapshot:0,weightedAverageCostSnapshot:0},{id:'paid',itemId:'i2',customerId:'c',price:7500,vatRate:20,costSnapshot:6000,purchaseVatRateSnapshot:20,weightedAverageCostSnapshot:5000},{id:'missing',itemId:'i3',customerId:'c',price:2400,vatRate:20,costSnapshot:1200},{id:'scrap',itemId:'i4',customerId:'c',price:2400,vatRate:20,costSnapshot:1200},{id:'returned',itemId:'i4',customerId:'c',price:2400,vatRate:20,costSnapshot:1200,weightedAverageCostSnapshot:1000}];
   a.db.scrapBatteries=[{saleId:'scrap',customerCredit:500}];a.db.returns=[{saleId:'returned',amount:2400}];a.db.services=[{customerId:'c',stage:'completed',roadFee:100}];
   const r=a.netProfitReport();assert.equal(r.included.length,3);assert.equal(r.pending.length,2);assert.equal(r.serviceCount,1);assert.equal(r.revenue,13991.26);assert.equal(r.cost,5000);assert.equal(r.profit,8991.26);assert.equal(r.rows[0].cost,0);assert.equal(r.rows[0].profit,7741.26);
-  a.db.items[1].purchaseVatRate=10;assert.equal(a.netProfitReport().rows[1].cost,5000);
-  a.db.sales[1].purchaseVatRateSnapshot='';a.db.items[1].costPrice=7000;assert.match(a.netProfitReport().rows[1].status,/eksik veya maliyet değişmiş/);
+  a.db.items[1].purchaseVatRate=10;assert.equal(a.netProfitReport().rows[1].cost,5000,'satış anındaki ağırlıklı maliyet mevcut stok kartındaki KDV değişiminden etkilenmez');
+  a.db.sales[1].purchaseVatRateSnapshot='';a.db.items[1].costPrice=7000;assert.equal(a.netProfitReport().rows[1].cost,5000,'satış anında saklanan maliyet güvenilir kaynaktır');
 });
 
 test('eksik KDV oranı sıfır olarak varsayılmaz',()=>{
@@ -260,7 +327,7 @@ test('eksik KDV oranı sıfır olarak varsayılmaz',()=>{
 });
 
 test('eski akü indirimi, hurda satışı ve hizmet KDV hariç birlikte hesaplanır',()=>{
-  const a=app();a.db.items=[{id:'i',costPrice:3000,purchaseVatRate:20}];a.db.sales=[{id:'s',itemId:'i',customerId:'c',date:'2026-12-20',price:4500,vatRate:20,costSnapshot:3000}];
+  const a=app();a.db.items=[{id:'i',costPrice:3000,purchaseVatRate:20}];a.db.sales=[{id:'s',itemId:'i',customerId:'c',date:'2026-12-20',price:4500,vatRate:20,costSnapshot:3000,weightedAverageCostSnapshot:2500}];
   a.db.scrapBatteries=[{id:'h',saleId:'s',customerId:'c',customerCredit:500,creditTreatment:'discount'}];a.db.scrapMovements=[{id:'h1',scrapId:'h',type:'unit',date:'2026-12-21',amount:1200,vatRate:20}];
   a.db.services=[{id:'j',customerId:'c',stage:'completed',roadFee:200,serviceFee:100,fuelCost:60,otherCost:100,revenueVatRate:20,fuelVatRate:20,otherVatRate:0}];
   const r=a.netProfitReport();assert.equal(r.rows[0].revenue,3333.33);assert.equal(r.rows[0].cost,2500);assert.equal(r.scrapRows[0].profit,1000);assert.equal(r.serviceRows[0].profit,100);assert.equal(r.profit,1933.33);assert.equal(r.calculated.length,3);

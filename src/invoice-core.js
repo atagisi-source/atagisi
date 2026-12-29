@@ -102,7 +102,11 @@
     const net = cents(data.netAmount, 'KDV hariç fiyat farkı');
     const vatRate = rate(data.vatRate, 'Fiyat farkı KDV oranı');
     const vat = Math.round(net * vatRate / 100), total = net + vat;
-    const previous = (invoice.priceDifferences || []).filter(row => row.status !== 'reversed').reduce((sum, row) => sum + Number(row.netAmount || 0), 0);
+    const previous = (invoice.priceDifferences || []).filter(row => row.status !== 'reversed').reduce((sum, row) => {
+      const existing = Number.isSafeInteger(row.netCents) ? row.netCents : cents(row.netAmount, 'Önceki fiyat farkı');
+      if (!Number.isSafeInteger(existing)) throw Error('Önceki fiyat farkı kaydı doğrulanamadı.');
+      return sum + existing;
+    }, 0);
     if (!Number.isSafeInteger(invoice.totals?.net) || net <= 0 || previous + net > invoice.totals.net) throw Error('Fiyat farkı, faturanın kalan KDV hariç alış maliyetini aşamaz.');
     const lines = invoice.lines || [], positive = lines.map(line => Number(line.net || 0));
     if (positive.some(value => !Number.isSafeInteger(value) || value < 0) || positive.reduce((sum, value) => sum + value, 0) !== invoice.totals.net) throw Error('Alış faturası satır maliyetleri doğrulanamadı.');

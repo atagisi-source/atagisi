@@ -57,6 +57,17 @@ test('fiyat farkı başka tedarikçi faturasıyla bağlanamaz, tekrarlanamaz vey
   invoice.priceDifferences=[{supplierId:'karat',invoiceNo:base.invoiceNo,netAmount:1,status:'active'}];assert.throws(()=>invoiceCore().preparePriceDifference(base,state),/daha önce/);
   invoice.priceDifferences=[];assert.throws(()=>invoiceCore().preparePriceDifference({...base,netAmount:'80989.02'},state),/aşamaz/);
 });
+test('birikimli fiyat farkı tutarlarını kuruşla karşılaştırır ve geri alınanı saymaz',()=>{
+  const invoice={id:'small-invoice',supplierId:'s',invoiceNo:'SMALL-1',totals:{net:10000},itemIds:['item-1'],lines:[{modelId:'m',quantity:1,net:10000,serials:['SERIAL-1']}]};
+  const prior={id:'old-difference',netAmount:60,status:'active',settlementMode:'supplier_credit',netCents:6000};
+  invoice.priceDifferences=[prior];const state={purchaseInvoices:[invoice],items:[{id:'item-1',serial:'SERIAL-1',modelId:'m',purchaseInvoiceId:invoice.id}]};
+  const accepted=invoiceCore().preparePriceDifference({invoiceId:invoice.id,invoiceNo:'SMALL-2',date:'2026-12-25',netAmount:'40.00',vatRate:'0'},state);
+  assert.equal(accepted.netCents,4000);assert.deepEqual(prior,{id:'old-difference',netAmount:60,status:'active',settlementMode:'supplier_credit',netCents:6000});
+  assert.throws(()=>invoiceCore().preparePriceDifference({invoiceId:invoice.id,invoiceNo:'SMALL-3',date:'2026-12-26',netAmount:'40.01',vatRate:'0'},state),/kalan KDV hariç alış maliyetini aşamaz/);
+  invoice.priceDifferences=[{id:'reversed-difference',netAmount:95,status:'reversed'}];
+  const afterReversal=invoiceCore().preparePriceDifference({invoiceId:invoice.id,invoiceNo:'SMALL-4',date:'2026-12-27',netAmount:'100.00',vatRate:'0'},state);
+  assert.equal(afterReversal.netCents,10000);
+});
 test('model maliyetleri ekranda yuvarlanırken son model toplamı faturanın kuruşuna dengelenir',()=>{
   const result=invoice.balanceRoundedModelTotals([{modelId:'D24',quantity:10,unitCost:3482.69},{modelId:'E11',quantity:7,unitCost:2540.56},{modelId:'N70',quantity:2,unitCost:6192.98},{modelId:'A5',quantity:1,unitCost:11942.43}],7693917);
   assert.equal(result.reduce((sum,row)=>sum+row.displayTotalCents,0),7693917);assert.equal(result.at(-1).balanceCents,-4);assert.equal(result.at(-1).displayTotalCents,1194239);

@@ -6,7 +6,7 @@ const path = require('node:path');
 
 function app() {
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
-  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; printDocument = (title,body) => printedReports.push({title,body}); globalThis.testApi = { db, currentUser, dashboardView, reportsView, physicalStockGrossValue, exportReportCsv, printReportSummary, getDb: () => db, save, resetEmpty, restoreReset, normalize, validateBackupCandidate, importBackupData, modelFields, modelDuplicate, balance, supplierBalance, supplierPaidBreakdown, supplierPaidTotal, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, markPurchaseInvoicePaid, recordPriceDifference, recordPriceDifferenceReceipt, reversePriceDifferenceReceipt, reversePriceDifference, priceDifferenceSettlement, currentItemGrossCost, currentSaleCost, supplierOpenDebts, undoPurchaseInvoice, recordSale, recordSaleBatch, recordQuickWorkOrder, appendInventoryConsumption, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeExpenseTotals, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, stockPlanning, suggestedSalePriceForMargin, findVartaStockModel, netProfitReport, appointmentCapacityState, activeServiceWorkOrders, appointmentDaySummary, appointmentMonthDates, setAppointmentCalendarDate, appointmentsView, setAppointmentDate: day => { appointmentSelectedDate = day; appointmentCalendarMonth = day.slice(0,7); }, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setQuery: value => { query = value; } };');
+  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; printDocument = (title,body) => printedReports.push({title,body}); globalThis.testApi = { db, currentUser, dashboardView, reportsView, reportScrapForecast, physicalStockGrossValue, exportReportCsv, printReportSummary, getDb: () => db, save, resetEmpty, restoreReset, normalize, validateBackupCandidate, importBackupData, modelFields, modelDuplicate, balance, supplierBalance, supplierPaidBreakdown, supplierPaidTotal, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, markPurchaseInvoicePaid, recordPriceDifference, recordPriceDifferenceReceipt, reversePriceDifferenceReceipt, reversePriceDifference, priceDifferenceSettlement, currentItemGrossCost, currentSaleCost, supplierOpenDebts, undoPurchaseInvoice, recordSale, recordSaleBatch, recordQuickWorkOrder, appendInventoryConsumption, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeExpenseTotals, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, stockPlanning, suggestedSalePriceForMargin, findVartaStockModel, netProfitReport, appointmentCapacityState, activeServiceWorkOrders, appointmentDaySummary, appointmentMonthDates, setAppointmentCalendarDate, appointmentsView, setAppointmentDate: day => { appointmentSelectedDate = day; appointmentCalendarMonth = day.slice(0,7); }, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setReportPeriod: (from,to) => { reportFrom=from; reportTo=to; }, setQuery: value => { query = value; } };');
   assert.notEqual(instrumented, source);
   const values = new Map();
   const savedEvents = [];
@@ -188,6 +188,41 @@ test('rapor, CSV ve yazdırma stok değerinde aktif fiyat farkını uygular; bed
   assert.match(csv,/Satılabilir stok değeri · fiyat farkı sonrası · KDV dahil;90/);
   assert.match(a.downloads[0].download,/^rehber-oto-finans-raporu-\d{4}-\d{2}-\d{2}\.csv$/);
   a.printReportSummary();assert.match(a.printedReports[0].body,/Satılabilir stok değeri · fiyat farkı sonrası · KDV dahil<\/td><td>₺90,00/);
+});
+
+test('rapor, CSV ve yazdırma güncel hurda tahminini ayrı gösterir; dönem, tahsilat ve satış kârını değiştirmez',async()=>{
+  const a=app(),db=a.getDb();db.models=[{id:'model',brand:'VARTA',code:'A8',name:'A8',reorderLevel:0}];
+  db.items=[{id:'sale-item-1',modelId:'model',serial:'S-1',status:'sold',costPrice:1000,purchaseVatRate:20},{id:'sale-item-2',modelId:'model',serial:'S-2',status:'sold',costPrice:1000,purchaseVatRate:20}];
+  db.sales=[{id:'sale-1',itemId:'sale-item-1',customerId:'c',date:'2025-06-10',price:1500,vatRate:20,costSnapshot:1000,purchaseVatRateSnapshot:20},{id:'sale-2',itemId:'sale-item-2',customerId:'c',date:'2025-06-20',price:1600,vatRate:20,costSnapshot:1000,purchaseVatRateSnapshot:20}];
+  db.scrapBatteries=[{id:'scrap-inci',brand:'İnci',capacity:'105 Ah',voltage:'12 V',date:'2026-07-01',status:'stock',customerCredit:0},{id:'scrap-varta',brand:'VARTA',capacity:'74 Ah',voltage:'12 V',date:'2026-07-02',status:'stock',customerCredit:0}];
+  a.setReportPeriod('2025-06-01','2025-06-30');
+  const range={from:'',to:''};
+  const beforeIncome=JSON.parse(JSON.stringify(a.financeIncomeTotals(range)));
+  const beforeProfit=JSON.parse(JSON.stringify(a.netProfitReport(null,range).rows.map(row=>({saleId:row.sale.id,profit:row.profit}))));
+  const beforeAccounting={customerBalance:a.balance('c'),supplierBalance:a.supplierBalance('s'),cashMovements:db.cashMovements.length,invoices:db.purchaseInvoices.length,scrapMovements:db.scrapMovements.length};
+  db.scrapPriceLists=[{id:'scrap-list-2026-08',month:'2026-08',sourceName:'Ağustos 2026',rates:[{label:'100–110 Ah',capacityMin:100,capacityMax:110,unitPrice:1094},{label:'70–80 Ah',capacityMin:70,capacityMax:80,unitPrice:758}]}];
+  const estimate=a.reportScrapForecast();assert.equal(estimate.total,1852);assert.equal(estimate.summary.matched,2);assert.equal(estimate.summary.unmatched,0);
+  assert.deepEqual(JSON.parse(JSON.stringify(a.financeIncomeTotals(range))),beforeIncome);assert.equal(beforeIncome.scrap,0);
+  assert.deepEqual(JSON.parse(JSON.stringify(a.netProfitReport(null,range).rows.map(row=>({saleId:row.sale.id,profit:row.profit})))),beforeProfit);
+  assert.deepEqual({customerBalance:a.balance('c'),supplierBalance:a.supplierBalance('s'),cashMovements:db.cashMovements.length,invoices:db.purchaseInvoices.length,scrapMovements:db.scrapMovements.length},beforeAccounting);
+  const html=a.reportsView();assert.match(html,/Tahmini hurda geliri/);assert.match(html,/₺1\.852,00/);assert.match(html,/Ağustos 2026 listesi · güncel hurda stoğu/);assert.match(html,/2 eşleşti · 0 bekliyor/);assert.match(html,/dönem filtresinden bağımsız/);assert.match(html,/tahsil edilmiş gelir, cari, kasa, fatura veya KDV hariç kâr toplamına eklenmez/);
+  a.exportReportCsv();const csv=await a.downloadBlobs[0].text();assert.match(csv,/Tahmini hurda geliri · Ağustos 2026 listesi · 2 eşleşti · 0 bekliyor · güncel stok · dönem filtresinden bağımsız;1852/);
+  a.printReportSummary();assert.match(a.printedReports[0].body,/Tahmini hurda geliri · Ağustos 2026 listesi · 2 eşleşti · 0 bekliyor · güncel stok · dönem filtresinden bağımsız<\/td><td>₺1\.852,00/);
+  a.disposeScrap('scrap-varta',{type:'unit',buyer:'Hurda alıcısı',amount:'758',date:'2026-08-20',vatRate:'20'});
+  assert.equal(a.reportScrapForecast().total,1094);assert.equal(a.reportScrapForecast().summary.matched,1);assert.equal(a.financeIncomeTotals({from:'2026-08-01',to:'2026-08-31'}).scrap,758);
+  assert.deepEqual(JSON.parse(JSON.stringify(a.netProfitReport(null,range).rows.map(row=>({saleId:row.sale.id,profit:row.profit})))),beforeProfit);
+});
+
+test('hurda raporu liste yok ve fiyat eşleşmesi yok durumlarını ayırır; hurda yetkisi olmayan personele tahmini göstermez',async()=>{
+  const a=app(),db=a.getDb();db.scrapBatteries=[{id:'unknown-capacity',brand:'Bilinmeyen',capacity:'?',voltage:'12 V',status:'stock'}];
+  let estimate=a.reportScrapForecast();assert.equal(estimate.total,null);assert.equal(estimate.summary.matched,0);assert.equal(estimate.summary.unmatched,1);
+  let html=a.reportsView();assert.match(html,/Liste yok/);assert.match(html,/Güncel hurda stoğu · fiyat listesi yok/);assert.match(html,/0 eşleşti · 1 bekliyor/);
+  db.scrapPriceLists=[{id:'no-match-list',month:'2026-08',rates:[{label:'70–80 Ah',capacityMin:70,capacityMax:80,unitPrice:758}]}];
+  estimate=a.reportScrapForecast();assert.equal(estimate.total,0);assert.equal(estimate.summary.matched,0);assert.equal(estimate.summary.unmatched,1);
+  html=a.reportsView();assert.match(html,/₺0,00/);assert.match(html,/0 eşleşti · 1 bekliyor/);
+  a.currentUser.role='service';assert.equal(a.reportScrapForecast(),null);assert.doesNotMatch(a.reportsView(),/Tahmini hurda geliri/);
+  a.exportReportCsv();const csv=await a.downloadBlobs[0].text();assert.doesNotMatch(csv,/Tahmini hurda geliri/);
+  a.printReportSummary();assert.doesNotMatch(a.printedReports[0].body,/Tahmini hurda geliri/);
 });
 
 test('iş emri ürünleri tamamlanırken stoktan bir kez düşer ve maliyet anlık görüntüsü saklanır',()=>{

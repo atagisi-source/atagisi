@@ -6,17 +6,22 @@ const path = require('node:path');
 
 function app() {
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
-  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; globalThis.testApi = { db, currentUser, dashboardView, getDb: () => db, save, resetEmpty, restoreReset, normalize, validateBackupCandidate, importBackupData, modelFields, modelDuplicate, balance, supplierBalance, supplierPaidBreakdown, supplierPaidTotal, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, markPurchaseInvoicePaid, recordPriceDifference, recordPriceDifferenceReceipt, reversePriceDifferenceReceipt, reversePriceDifference, priceDifferenceSettlement, currentItemGrossCost, currentSaleCost, supplierOpenDebts, undoPurchaseInvoice, recordSale, recordSaleBatch, recordQuickWorkOrder, appendInventoryConsumption, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeExpenseTotals, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, stockPlanning, suggestedSalePriceForMargin, findVartaStockModel, netProfitReport, appointmentCapacityState, activeServiceWorkOrders, appointmentDaySummary, appointmentMonthDates, setAppointmentCalendarDate, appointmentsView, setAppointmentDate: day => { appointmentSelectedDate = day; appointmentCalendarMonth = day.slice(0,7); }, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setQuery: value => { query = value; } };');
+  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; printDocument = (title,body) => printedReports.push({title,body}); globalThis.testApi = { db, currentUser, dashboardView, reportsView, physicalStockGrossValue, exportReportCsv, printReportSummary, getDb: () => db, save, resetEmpty, restoreReset, normalize, validateBackupCandidate, importBackupData, modelFields, modelDuplicate, balance, supplierBalance, supplierPaidBreakdown, supplierPaidTotal, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, markPurchaseInvoicePaid, recordPriceDifference, recordPriceDifferenceReceipt, reversePriceDifferenceReceipt, reversePriceDifference, priceDifferenceSettlement, currentItemGrossCost, currentSaleCost, supplierOpenDebts, undoPurchaseInvoice, recordSale, recordSaleBatch, recordQuickWorkOrder, appendInventoryConsumption, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeExpenseTotals, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, stockPlanning, suggestedSalePriceForMargin, findVartaStockModel, netProfitReport, appointmentCapacityState, activeServiceWorkOrders, appointmentDaySummary, appointmentMonthDates, setAppointmentCalendarDate, appointmentsView, setAppointmentDate: day => { appointmentSelectedDate = day; appointmentCalendarMonth = day.slice(0,7); }, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setQuery: value => { query = value; } };');
   assert.notEqual(instrumented, source);
   const values = new Map();
   const savedEvents = [];
   const documentListeners = [];
-  const context = { document: { addEventListener: (type, callback, options) => documentListeners.push({ type, callback, options }) }, window: { isSecureContext: true, dispatchEvent: event => savedEvents.push(event), addEventListener: () => {}, print: () => {} }, CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options?.detail; } }, InvoiceCore: require('../src/invoice-core.js'), localStorage: { getItem: key => values.get(key) ?? null, setItem: (key,value) => values.set(key,String(value)), removeItem: key => values.delete(key) }, confirm: () => true, prompt: () => 'Yanlış teslim', structuredClone, Intl, Date, Math, Number, String, Array, Object, JSON };
+  const printedReports = [], downloadBlobs = [], downloads = [];
+  class TestBlob { constructor(parts, options) { this.parts = parts; this.type = options?.type || ''; } async text() { return this.parts.join(''); } }
+  const context = { document: { addEventListener: (type, callback, options) => documentListeners.push({ type, callback, options }), createElement: () => ({ href: '', download: '', click() { downloads.push({ href: this.href, download: this.download }); } }) }, URL: { createObjectURL: blob => { downloadBlobs.push(blob); return `blob:test-${downloadBlobs.length}`; }, revokeObjectURL: () => {} }, Blob: TestBlob, setTimeout: () => 0, printedReports, window: { isSecureContext: true, dispatchEvent: event => savedEvents.push(event), addEventListener: () => {}, print: () => {} }, CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options?.detail; } }, InvoiceCore: require('../src/invoice-core.js'), localStorage: { getItem: key => values.get(key) ?? null, setItem: (key,value) => values.set(key,String(value)), removeItem: key => values.delete(key) }, confirm: () => true, prompt: () => 'Yanlış teslim', structuredClone, Intl, Date, Math, Number, String, Array, Object, JSON };
   vm.createContext(context);
   vm.runInContext(instrumented, context);
   context.testApi.storage = values;
   context.testApi.savedEvents = savedEvents;
   context.testApi.documentListeners = documentListeners;
+  context.testApi.printedReports = printedReports;
+  context.testApi.downloadBlobs = downloadBlobs;
+  context.testApi.downloads = downloads;
   return context.testApi;
 }
 
@@ -165,6 +170,24 @@ test('tedarikçi toplam ödeneni ödenmiş fatura, maliyet indirimi ve fiili öd
   a.db.supplierPayments=[{id:'payment',supplierId:'s',amount:100,roundingAdjustment:0.01}];
   a.db.expenses=[{id:'expense',supplierId:'s',amount:80,payments:[{amount:30},{amount:10}]}];a.db.fixedAssets=[{id:'asset',supplierId:'s',amount:30,payments:[{amount:20}]}];
   const paid=a.supplierPaidBreakdown('s');assert.equal(paid.invoices,92327);assert.equal(paid.other,160);assert.equal(paid.total,92487);assert.equal(a.supplierPaidTotal('s'),92487);
+});
+
+test('rapor, CSV ve yazdırma stok değerinde aktif fiyat farkını uygular; bedelsiz ürünü ve satılmış seriyi doğru ayırır',async()=>{
+  const a=app(),db=a.getDb();db.models=[{id:'model',brand:'VARTA',code:'A8',name:'A8',reorderLevel:0}];
+  db.purchaseInvoices=[{id:'invoice',priceDifferences:[{id:'diff-active',status:'active'}]}];
+  db.items=[
+    {id:'paid-stock',modelId:'model',status:'stock',costPrice:100,costAdjustments:[{priceDifferenceId:'diff-active',grossReduction:10}]},
+    {id:'free-stock',modelId:'model',status:'stock',costPrice:0,freeOfCharge:true},
+    {id:'sold-item',modelId:'model',status:'sold',costPrice:200,costAdjustments:[{priceDifferenceId:'diff-active',grossReduction:20}]}
+  ];
+  assert.equal(a.physicalStockGrossValue(),90);
+  const html=a.reportsView();
+  assert.match(html,/Satılabilir stok değeri/);assert.match(html,/₺90,00/);assert.match(html,/2 seri · fiyat farkı sonrası alış maliyeti · KDV dahil/);
+  assert.equal(a.currentItemGrossCost(db.items[2]),180,'satılmış ürünün güncel maliyeti fiziksel stok toplamına katılmaz');
+  a.exportReportCsv();const csv=await a.downloadBlobs[0].text();
+  assert.match(csv,/Satılabilir stok değeri · fiyat farkı sonrası · KDV dahil;90/);
+  assert.match(a.downloads[0].download,/^rehber-oto-finans-raporu-\d{4}-\d{2}-\d{2}\.csv$/);
+  a.printReportSummary();assert.match(a.printedReports[0].body,/Satılabilir stok değeri · fiyat farkı sonrası · KDV dahil<\/td><td>₺90,00/);
 });
 
 test('iş emri ürünleri tamamlanırken stoktan bir kez düşer ve maliyet anlık görüntüsü saklanır',()=>{

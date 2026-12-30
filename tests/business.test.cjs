@@ -11,13 +11,17 @@ function app() {
   const values = new Map();
   const savedEvents = [];
   const documentListeners = [];
+  const documentElement = { dataset: {}, style: {} };
+  const systemColorScheme = { matches: false, listeners: [], addEventListener(type, callback) { if (type === 'change') this.listeners.push(callback); }, addListener(callback) { this.listeners.push(callback); } };
   const printedReports = [], downloadBlobs = [], downloads = [];
   const modalNodes = [];
   class TestBlob { constructor(parts, options) { this.parts = parts; this.type = options?.type || ''; } async text() { return this.parts.join(''); } }
   const makeElement = () => { const element = { href: '', download: '', className: '', innerHTML: '', handlers: {}, classList: { add() {} }, addEventListener(type, callback) { this.handlers[type] = callback; }, querySelector(selector) { if (selector === '#workorder-expense-link-form') { this.form ||= { submitHandler: null, inputs: [], addEventListener(type, callback) { if (type === 'submit') this.submitHandler = callback; }, querySelectorAll() { return this.inputs; } }; return this.form; } if (selector === '[data-action="workorder-expense-link"]') { this.expenseLink ||= makeElement(); return this.expenseLink; } return null; }, querySelectorAll() { return []; }, remove() { this.removed = true; }, click() { this.handlers.click?.({ target: this, currentTarget: this, preventDefault() {} }); downloads.push({ href: this.href, download: this.download }); } }; return element; };
-  const context = { document: { addEventListener: (type, callback, options) => documentListeners.push({ type, callback, options }), createElement: makeElement, body: { append: node => modalNodes.push(node) } }, URL: { createObjectURL: blob => { downloadBlobs.push(blob); return `blob:test-${downloadBlobs.length}`; }, revokeObjectURL: () => {} }, Blob: TestBlob, setTimeout: () => 0, printedReports, window: { isSecureContext: true, dispatchEvent: event => savedEvents.push(event), addEventListener: () => {}, print: () => {} }, CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options?.detail; } }, InvoiceCore: require('../src/invoice-core.js'), localStorage: { getItem: key => values.get(key) ?? null, setItem: (key,value) => values.set(key,String(value)), removeItem: key => values.delete(key) }, confirm: () => true, prompt: () => 'Yanlış teslim', structuredClone, Intl, Date, Math, Number, String, Array, Object, JSON };
+  const context = { document: { documentElement, addEventListener: (type, callback, options) => documentListeners.push({ type, callback, options }), createElement: makeElement, body: { append: node => modalNodes.push(node) } }, systemColorScheme, URL: { createObjectURL: blob => { downloadBlobs.push(blob); return `blob:test-${downloadBlobs.length}`; }, revokeObjectURL: () => {} }, Blob: TestBlob, setTimeout: () => 0, printedReports, window: { isSecureContext: true, matchMedia: () => systemColorScheme, dispatchEvent: event => savedEvents.push(event), addEventListener: () => {}, print: () => {} }, CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options?.detail; } }, InvoiceCore: require('../src/invoice-core.js'), localStorage: { getItem: key => values.get(key) ?? null, setItem: (key,value) => values.set(key,String(value)), removeItem: key => values.delete(key) }, confirm: () => true, prompt: () => 'Yanlış teslim', structuredClone, Intl, Date, Math, Number, String, Array, Object, JSON };
   vm.createContext(context);
   vm.runInContext(instrumented, context);
+  context.testApi.getEffectiveAppearance = () => documentElement.dataset.themeEffective;
+  context.testApi.setSystemAppearance = dark => { systemColorScheme.matches = Boolean(dark); systemColorScheme.listeners.forEach(listener => listener({ matches: Boolean(dark) })); };
   context.testApi.storage = values;
   context.testApi.savedEvents = savedEvents;
   context.testApi.documentListeners = documentListeners;
@@ -73,6 +77,14 @@ test('müşteri mobil kartları aynı cari özet ve yetkili hareket/düzenle eyl
 
 test('görünüm tercihi açık/koyu/sistem olarak kalıcı seçilir',()=>{
   const a=app();assert.equal(a.getAppearance(),'system');a.setAppearance('dark');assert.equal(a.getAppearance(),'dark');assert.equal(a.storage.get('rehberOtoTheme.v1'),'dark');a.setAppearance('light');assert.equal(a.storage.get('rehberOtoTheme.v1'),'light');a.setAppearance('system');assert.equal(a.getAppearance(),'system');assert.equal(a.storage.get('rehberOtoTheme.v1'),'system');
+});
+
+test('sistem teması cihaz değişimini izler; açık ve koyu seçim sistem değişimini geçersiz kılar',()=>{
+  const a=app();assert.equal(a.getEffectiveAppearance(),'light');
+  a.setSystemAppearance(true);assert.equal(a.getEffectiveAppearance(),'dark');
+  a.setAppearance('light');a.setSystemAppearance(false);a.setSystemAppearance(true);assert.equal(a.getEffectiveAppearance(),'light');
+  a.setAppearance('dark');a.setSystemAppearance(false);assert.equal(a.getEffectiveAppearance(),'dark');
+  a.setAppearance('system');assert.equal(a.getEffectiveAppearance(),'light');a.setSystemAppearance(true);assert.equal(a.getEffectiveAppearance(),'dark');
 });
 
 test('plakası başka müşteriye ait hızlı iş emri reddedilince kısmi müşteri kaydı bırakılmaz',()=>{

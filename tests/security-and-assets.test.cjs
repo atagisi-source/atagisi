@@ -169,21 +169,21 @@ test('parola yenileme isteği süresiz yüklenmez ve belirsiz sonucu güvenle a�
   assert.match(cloud, /Bir dakika bekleyin, sonra yeni parolanızla giriş yapın/);
   assert.match(cloud, /finish\.textContent='Giriş ekranına dön'/);
   assert.match(index, /src\/cloud-sync\.js\?v=26/);
-  assert.match(worker, /rehber-oto-shell-v86/);
+  assert.match(worker, /rehber-oto-shell-v87/);
   assert.match(worker, /\/src\/invoice-core\.js\?v=5/);
   assert.match(index, /src\/invoice-core\.js\?v=5/);
   assert.match(worker, /\/src\/cloud-sync\.js\?v=26/);
   assert.match(index, /src\/cloud-sync\.js\?v=26/);
   assert.match(index, /src\/supabase-client\.bundle\.js\?v=4/);
   assert.match(worker, /\/src\/supabase-client\.bundle\.js\?v=4/);
-  assert.match(index, /src\/app\.js\?v=99/);
-  assert.match(worker, /\/src\/app\.js\?v=99/);
+  assert.match(index, /src\/app\.js\?v=100/);
+  assert.match(worker, /\/src\/app\.js\?v=100/);
   assert.match(cloud, /code==='same_password'/);
   assert.match(cloud, /mevcut parolanızla aynı\. Farklı bir parola seçin/);
   assert.match(cloud, /Parolalar eşleşmiyor\. İki alanı aynı girin/);
   assert.match(cloud, /aria-invalid/);
-  assert.match(index, /styles\.css\?v=20261230-mobile-preview-1/);
-  assert.match(worker, /\/src\/styles\.css\?v=20261230-mobile-preview-1/);
+  assert.match(index, /styles\.css\?v=20261230-dark-parity-1/);
+  assert.match(worker, /\/src\/styles\.css\?v=20261230-dark-parity-1/);
   assert.match(styles, /\.workorder-expense-choices\s*\{[^}]*overflow:\s*auto/);
   assert.match(app, /data-action="workorder-expense-link"/);
   assert.match(app, /workorder-expense-link':'cash'/);
@@ -227,6 +227,10 @@ test('yerel mobil önizleme yalnız sentetik kayıt ve yerel dosyalar kullanır'
   assert.match(styles, /data-theme="dark"\] \.btn\.outline:not\(\.primary\):not\(\.danger\)/);
   assert.match(styles, /data-theme="dark"\] #app \.panel-header/);
   assert.match(styles, /data-theme="dark"\] #app \.inventory-group-chip/);
+  assert.match(app, /dataset\.themeEffective = effectiveAppearance\(\)/);
+  assert.match(app, /systemColorScheme\.addEventListener\('change', syncSystemAppearance\)/);
+  assert.match(styles, /:root\[data-theme-effective="dark"\] #app \.topbar-session-account/);
+  assert.match(styles, /:root\[data-theme-effective="dark"\] #app \.appointment-calendar-day\.outside-month/);
 });
 
 test('parola yenileme niyeti reload sonrasında aynı kullanıcıyla döner ve kısa sürede kendiliğinden silinir', () => {

@@ -286,17 +286,27 @@
   let inventoryCategoryFilter = 'all';
   let workOrderMobileFilter = 'open';
   let appearancePreference = (() => { try { return ['system','light','dark'].includes(localStorage.getItem('rehberOtoTheme.v1')) ? localStorage.getItem('rehberOtoTheme.v1') : 'system'; } catch { return 'system'; } })();
+  const systemColorScheme = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   let reportFrom = '';
   let reportTo = '';
   let appointmentCalendarMonth = today().slice(0, 7);
   let appointmentSelectedDate = today();
 
+  function effectiveAppearance() {
+    return appearancePreference === 'system' ? (systemColorScheme?.matches ? 'dark' : 'light') : appearancePreference;
+  }
   function applyAppearancePreference() {
     if (typeof document === 'undefined' || !document.documentElement) return;
     document.documentElement.dataset.theme = appearancePreference;
-    document.documentElement.style.colorScheme = appearancePreference === 'system' ? '' : appearancePreference;
+    document.documentElement.dataset.themeEffective = effectiveAppearance();
+    document.documentElement.style.colorScheme = effectiveAppearance();
   }
   applyAppearancePreference();
+  if (systemColorScheme) {
+    const syncSystemAppearance = () => { if (appearancePreference === 'system') applyAppearancePreference(); };
+    if (typeof systemColorScheme.addEventListener === 'function') systemColorScheme.addEventListener('change', syncSystemAppearance);
+    else if (typeof systemColorScheme.addListener === 'function') systemColorScheme.addListener(syncSystemAppearance);
+  }
   function setAppearancePreference(value) {
     if (!['system','light','dark'].includes(value)) return;
     appearancePreference = value;

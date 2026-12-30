@@ -169,21 +169,21 @@ test('parola yenileme isteği süresiz yüklenmez ve belirsiz sonucu güvenle a�
   assert.match(cloud, /Bir dakika bekleyin, sonra yeni parolanızla giriş yapın/);
   assert.match(cloud, /finish\.textContent='Giriş ekranına dön'/);
   assert.match(index, /src\/cloud-sync\.js\?v=26/);
-  assert.match(worker, /rehber-oto-shell-v85/);
+  assert.match(worker, /rehber-oto-shell-v86/);
   assert.match(worker, /\/src\/invoice-core\.js\?v=5/);
   assert.match(index, /src\/invoice-core\.js\?v=5/);
   assert.match(worker, /\/src\/cloud-sync\.js\?v=26/);
   assert.match(index, /src\/cloud-sync\.js\?v=26/);
   assert.match(index, /src\/supabase-client\.bundle\.js\?v=4/);
   assert.match(worker, /\/src\/supabase-client\.bundle\.js\?v=4/);
-  assert.match(index, /src\/app\.js\?v=98/);
-  assert.match(worker, /\/src\/app\.js\?v=98/);
+  assert.match(index, /src\/app\.js\?v=99/);
+  assert.match(worker, /\/src\/app\.js\?v=99/);
   assert.match(cloud, /code==='same_password'/);
   assert.match(cloud, /mevcut parolanızla aynı\. Farklı bir parola seçin/);
   assert.match(cloud, /Parolalar eşleşmiyor\. İki alanı aynı girin/);
   assert.match(cloud, /aria-invalid/);
-  assert.match(index, /styles\.css\?v=20261229-session-tablet-2/);
-  assert.match(worker, /\/src\/styles\.css\?v=20261229-session-tablet-2/);
+  assert.match(index, /styles\.css\?v=20261230-mobile-preview-1/);
+  assert.match(worker, /\/src\/styles\.css\?v=20261230-mobile-preview-1/);
   assert.match(styles, /\.workorder-expense-choices\s*\{[^}]*overflow:\s*auto/);
   assert.match(app, /data-action="workorder-expense-link"/);
   assert.match(app, /workorder-expense-link':'cash'/);
@@ -202,6 +202,31 @@ test('parola yenileme isteği süresiz yüklenmez ve belirsiz sonucu güvenle a�
   assert.match(cloud, /state\.client\.auth\.onAuthStateChange/);
   assert.match(cloud, /rehberSupabaseInitialSession/);
   assert.match(cloud, /withTimeout\(\(\) => state\.client\.auth\.getSession\(\), 12000/);
+});
+
+test('yerel mobil önizleme yalnız sentetik kayıt ve yerel dosyalar kullanır', { skip: !fs.existsSync(path.join(root, 'preview/mobile-preview.html')) }, () => {
+  const preview = fs.readFileSync(path.join(root, 'preview/mobile-preview.html'), 'utf8');
+  const previewFrame = fs.readFileSync(path.join(root, 'preview/app-frame.html'), 'utf8');
+  const server = fs.readFileSync(path.join(root, 'preview/server.mjs'), 'utf8');
+  const seed = fs.readFileSync(path.join(root, 'preview/seed.js'), 'utf8');
+  const app = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
+  const styles = fs.readFileSync(path.join(root, 'src/styles.css'), 'utf8');
+  assert.match(preview, /connect-src 'none'/);
+  assert.doesNotMatch(preview, /supabase-client|cloud-sync|pwa-register|https?:\/\//);
+  assert.match(preview, /width="393" height="852"/);
+  assert.match(previewFrame, /connect-src 'none'/);
+  assert.doesNotMatch(previewFrame, /supabase-client|cloud-sync|pwa-register/);
+  assert.match(previewFrame, /src\/app\.js\?v=local-mobile-preview/);
+  assert.match(server, /127\.0\.0\.1/);
+  assert.match(server, /Cache-Control.*no-store/);
+  assert.match(seed, /localStorage\.setItem\(key, JSON\.stringify\(state\)\)/);
+  assert.match(seed, /PREVIEW-A5-001/);
+  assert.match(seed, /Far mercek dönüşümü/);
+  assert.match(app, /rehberOtoTheme\.v1/);
+  assert.match(styles, /data-theme="dark"\] \.btn:not\(\.primary\):not\(\.danger\)/);
+  assert.match(styles, /data-theme="dark"\] \.btn\.outline:not\(\.primary\):not\(\.danger\)/);
+  assert.match(styles, /data-theme="dark"\] #app \.panel-header/);
+  assert.match(styles, /data-theme="dark"\] #app \.inventory-group-chip/);
 });
 
 test('parola yenileme niyeti reload sonrasında aynı kullanıcıyla döner ve kısa sürede kendiliğinden silinir', () => {

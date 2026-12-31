@@ -1417,6 +1417,7 @@ body.auth-gate-open { overflow: hidden; }
 }
 :root[data-theme-effective="dark"] #app .topbar-session,
 :root[data-theme-effective="dark"] #app .user-chip { color:var(--ink); background:var(--theme-field); border-color:var(--line); }
+:root[data-theme-effective="dark"] #app .topbar-session-account.is-active { color:var(--ink); background:var(--theme-raised); border-color:var(--line); }
 :root[data-theme-effective="dark"] #app .topbar-session-account,
 :root[data-theme-effective="dark"] #app .topbar-session-account .topbar-session-copy,
 :root[data-theme-effective="dark"] #app .topbar-session-account .topbar-session-copy small,
@@ -1551,6 +1552,8 @@ body.auth-gate-open { overflow: hidden; }
 :root[data-theme-effective="dark"] #app .auth-password-control,
 :root[data-theme-effective="dark"] #app .auth-card,
 :root[data-theme-effective="dark"] #app .auth-panel { color:var(--ink); background:var(--paper); border-color:var(--line); }
+:root[data-theme-effective="dark"] .auth-gate .auth-password-control { color:var(--ink); background:var(--theme-field); border-color:var(--line); }
+:root[data-theme-effective="dark"] .auth-gate .auth-password-control input { color:var(--ink); background:var(--theme-field); }
 :root[data-theme-effective="dark"] #app .auth-password-control input { color:var(--ink); background:var(--theme-field); }
 :root[data-theme-effective="dark"] #app .auth-password-control input::placeholder { color:var(--muted); }
 :root[data-theme-effective="dark"] #app .auth-feedback { color:var(--ink); background:var(--theme-raised); border-color:var(--line); }
@@ -1704,3 +1707,71 @@ body.auth-gate-open { overflow: hidden; }
 .invoice-funding-form .funding-verification{align-items:flex-start;gap:.65rem}
 .invoice-funding-form .funding-verification input{margin-top:.25rem;min-width:1rem;min-height:1rem}
 @media(max-width:640px){.invoice-funding-totals{grid-template-columns:repeat(2,minmax(0,1fr));padding:.75rem}.invoice-funding-list{padding:0 .75rem .75rem}.invoice-funding-row{align-items:flex-start}.invoice-funding-row>strong{white-space:normal;text-align:right}.invoice-funding-panel>.panel-header .btn{width:100%}}
+
+/* Dark-theme audit: keep older nested controls on the shared dark surfaces. */
+:root[data-theme-effective="dark"] #app .permission-grid,
+:root[data-theme-effective="dark"] .modal .quick-workorder-form details,
+:root[data-theme-effective="dark"] .modal .quick-workorder-customer,
+:root[data-theme-effective="dark"] .modal .quick-workorder-customer-option,
+:root[data-theme-effective="dark"] #app .varta-catalog-spec-grid > span,
+:root[data-theme-effective="dark"] .modal .varta-catalog-spec-grid > span {
+  color:var(--ink); background:var(--theme-raised); border-color:var(--line);
+}
+:root[data-theme-effective="dark"] #app .permission-grid-head {
+  color:var(--ink); background:var(--theme-raised); border-color:var(--line);
+}
+:root[data-theme-effective="dark"] #app .permission-row { border-color:var(--line); }
+:root[data-theme-effective="dark"] .modal .quick-workorder-customer-option:hover,
+:root[data-theme-effective="dark"] .modal .quick-workorder-customer-option:focus-visible,
+:root[data-theme-effective="dark"] .modal .quick-work-category-tab:hover,
+:root[data-theme-effective="dark"] .modal .quick-work-type:hover {
+  color:var(--ink); background:var(--theme-hover); border-color:var(--theme-focus);
+}
+:root[data-theme-effective="dark"] .modal .quick-work-category-tab,
+:root[data-theme-effective="dark"] .modal .quick-work-type {
+  color:var(--ink); background:var(--theme-field); border-color:var(--line);
+}
+:root[data-theme-effective="dark"] .modal .quick-work-category-tab.active,
+:root[data-theme-effective="dark"] .modal .quick-work-category-tab[aria-selected="true"],
+:root[data-theme-effective="dark"] .modal .quick-work-type[aria-pressed="true"],
+:root[data-theme-effective="dark"] #app .inventory-workspace-tabs button.active {
+  color:#f2f8fc; background:#204560; border-color:#5a8bab; box-shadow:none;
+}
+:root[data-theme-effective="dark"] .modal #model-form .form-actions {
+  color:var(--ink); background:rgba(16,33,45,.96); border-color:var(--line);
+}
+:root[data-theme-effective="dark"] #app .model-sale-price,
+:root[data-theme-effective="dark"] .modal .model-sale-price {
+  color:#9be8bd; background:#16382c; border-color:#39745b;
+}
+:root[data-theme-effective="dark"] #app .model-promo-share,
+:root[data-theme-effective="dark"] .modal .model-promo-share {
+  color:#ffda8a; background:var(--theme-warning-bg); border-color:#806333;
+}
+:root[data-theme-effective="dark"] #app .model-promo-share small,
+:root[data-theme-effective="dark"] .modal .model-promo-share small { color:#d7c39d; }
+:root[data-theme-effective="dark"] #app .varta-catalog-photo,
+:root[data-theme-effective="dark"] .modal .varta-catalog-photo {
+  color:var(--ink); background:linear-gradient(150deg,#203a4c,#172936); border-color:var(--line);
+}
+:root[data-theme-effective="dark"] #app .varta-catalog-photo span,
+:root[data-theme-effective="dark"] .modal .varta-catalog-photo span,
+:root[data-theme-effective="dark"] #app .varta-catalog-primary-spec,
+:root[data-theme-effective="dark"] .modal .varta-catalog-primary-spec { color:var(--ink); }
+:root[data-theme-effective="dark"] #app .dashboard-attention-count {
+  color:#c8e9ff; background:#244a63;
+}
+:root[data-theme-effective="dark"] #app .dashboard-appointment-status {
+  color:#c8e9ff; background:#17364a;
+}
+:root[data-theme-effective="dark"] #app .model-card-photo {
+  color:var(--muted); background:var(--theme-raised); border-color:var(--line);
+}
+:root[data-theme-effective="dark"] #app .model-tech-details { border-color:var(--line); }
+:root[data-theme-effective="dark"] #app .model-tech-details > summary { color:var(--theme-focus); }
+:root[data-theme-effective="dark"] #app .model-tech-grid > span {
+  color:var(--ink); background:var(--theme-raised); border-color:var(--line);
+}
+:root[data-theme-effective="dark"] #app .mobile-home-action:not(.primary):not(.scan) .mobile-home-action-icon {
+  color:#c8e9ff; background:#244a63;
+}

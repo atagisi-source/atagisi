@@ -136,9 +136,9 @@ test('partner geri ödeme planı web/PWA/iOS/server assetlerinde bulunur ve stag
   assert.match(mobile, /'src\/partner-repayment-core\.js'/);
   assert.match(server, /'\/src\/partner-repayment-core\.js'/);
   assert.match(frame, /src\/partner-repayment-core\.js\?v=1/);
-  assert.match(index, /src\/app\.js\?v=109/);
-  assert.match(worker, /\/src\/app\.js\?v=109/);
-  assert.match(worker, /rehber-oto-shell-v96/);
+  assert.match(index, /src\/app\.js\?v=110/);
+  assert.match(worker, /\/src\/app\.js\?v=110/);
+  assert.match(worker, /rehber-oto-shell-v97/);
   assert.match(migration, /rehber_validate_partner_repayment_plan_invariants/);
   assert.match(migration, /repaymentPlanId/);
   assert.match(migration, /planAllocations/);
@@ -231,21 +231,21 @@ test('parola yenileme isteği süresiz yüklenmez ve belirsiz sonucu güvenle a�
   assert.match(cloud, /Bir dakika bekleyin, sonra yeni parolanızla giriş yapın/);
   assert.match(cloud, /finish\.textContent='Giriş ekranına dön'/);
   assert.match(index, /src\/cloud-sync\.js\?v=26/);
-  assert.match(worker, /rehber-oto-shell-v96/);
+  assert.match(worker, /rehber-oto-shell-v97/);
   assert.match(worker, /\/src\/invoice-core\.js\?v=5/);
   assert.match(index, /src\/invoice-core\.js\?v=5/);
   assert.match(worker, /\/src\/cloud-sync\.js\?v=26/);
   assert.match(index, /src\/cloud-sync\.js\?v=26/);
   assert.match(index, /src\/supabase-client\.bundle\.js\?v=4/);
   assert.match(worker, /\/src\/supabase-client\.bundle\.js\?v=4/);
-  assert.match(index, /src\/app\.js\?v=109/);
-  assert.match(worker, /\/src\/app\.js\?v=109/);
+  assert.match(index, /src\/app\.js\?v=110/);
+  assert.match(worker, /\/src\/app\.js\?v=110/);
   assert.match(cloud, /code==='same_password'/);
   assert.match(cloud, /mevcut parolanızla aynı\. Farklı bir parola seçin/);
   assert.match(cloud, /Parolalar eşleşmiyor\. İki alanı aynı girin/);
   assert.match(cloud, /aria-invalid/);
-  assert.match(index, /styles\.css\?v=20261231-invoice-funding-1/);
-  assert.match(worker, /\/src\/styles\.css\?v=20261231-invoice-funding-1/);
+  assert.match(index, /styles\.css\?v=20261231-dark-1/);
+  assert.match(worker, /\/src\/styles\.css\?v=20261231-dark-1/);
   assert.match(styles, /\.workorder-expense-choices\s*\{[^}]*overflow:\s*auto/);
   assert.match(app, /data-action="workorder-expense-link"/);
   assert.match(app, /workorder-expense-link':'cash'/);
@@ -317,7 +317,7 @@ test('şirket kartı ileri migration kasa rol sınırını ve ödeme invariantla
   assert.match(migration,/Taksit ödemeleri kalan taksit tutarını aşamaz/);
   assert.match(migration,/revoke all on function public\.rehber_validate_company_card_invariants\(\) from public,anon,authenticated/);
   assert.match(staging,/yalıtılmış staging ortamı/);assert.match(staging,/Üretim migrationı uygulamayın/);assert.match(staging,/128\.181,35/);assert.match(staging,/beş taksit/);assert.match(staging,/ters kayıt/);
-  assert.match(index,/src\/app\.js\?v=109/);assert.match(worker,/rehber-oto-shell-v96/);
+  assert.match(index,/src\/app\.js\?v=110/);assert.match(worker,/rehber-oto-shell-v97/);
 });
 
 test('yerel mobil önizleme yalnız sentetik kayıt ve yerel dosyalar kullanır', { skip: !fs.existsSync(path.join(root, 'preview/mobile-preview.html')) }, () => {
@@ -347,6 +347,36 @@ test('yerel mobil önizleme yalnız sentetik kayıt ve yerel dosyalar kullanır'
   assert.match(app, /systemColorScheme\.addEventListener\('change', syncSystemAppearance\)/);
   assert.match(styles, /:root\[data-theme-effective="dark"\] #app \.topbar-session-account/);
   assert.match(styles, /:root\[data-theme-effective="dark"\] #app \.appointment-calendar-day\.outside-month/);
+  assert.match(styles, /:root\[data-theme-effective="dark"\] \.auth-gate \.auth-password-control \{[^}]*background:var\(--theme-field\)/);
+  assert.match(styles, /:root\[data-theme-effective="dark"\] \.auth-gate \.auth-password-control input \{[^}]*background:var\(--theme-field\)/);
+  assert.match(styles, /:root\[data-theme-effective="dark"\] #app \.topbar-session-account\.is-active \{[^}]*background:var\(--theme-raised\)/);
+});
+
+test('koyu tema eski izin, iş türü ve katalog yüzeylerini de sistem tercihiyle boyar', () => {
+  const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const worker = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const styles = fs.readFileSync(path.join(root, 'src/styles.css'), 'utf8');
+  const app = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
+  for (const selector of [
+    ':root[data-theme-effective="dark"] #app .permission-grid',
+    ':root[data-theme-effective="dark"] #app .permission-grid-head',
+    ':root[data-theme-effective="dark"] .modal .quick-workorder-form details',
+    ':root[data-theme-effective="dark"] .modal .quick-work-category-tab',
+    ':root[data-theme-effective="dark"] .modal .quick-work-type[aria-pressed="true"]',
+    ':root[data-theme-effective="dark"] #app .varta-catalog-spec-grid > span',
+    ':root[data-theme-effective="dark"] #app .model-sale-price',
+    ':root[data-theme-effective="dark"] #app .model-card-photo',
+    ':root[data-theme-effective="dark"] #app .model-tech-grid > span',
+    ':root[data-theme-effective="dark"] #app .dashboard-appointment-status',
+    ':root[data-theme-effective="dark"] #app .mobile-home-action:not(.primary):not(.scan) .mobile-home-action-icon'
+  ]) assert.ok(styles.includes(selector), `dark surface rule missing: ${selector}`);
+  assert.match(app, /dataset\.themeEffective = effectiveAppearance\(\)/);
+  assert.match(app, /systemColorScheme\.addEventListener\('change', syncSystemAppearance\)/);
+  assert.match(index, /styles\.css\?v=20261231-dark-1/);
+  assert.match(index, /src\/app\.js\?v=110/);
+  assert.match(worker, /rehber-oto-shell-v97/);
+  assert.match(worker, /\/src\/styles\.css\?v=20261231-dark-1/);
+  assert.match(worker, /\/src\/app\.js\?v=110/);
 });
 
 test('parola yenileme niyeti reload sonrasında aynı kullanıcıyla döner ve kısa sürede kendiliğinden silinir', () => {

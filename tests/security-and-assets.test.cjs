@@ -136,9 +136,9 @@ test('partner geri ödeme planı web/PWA/iOS/server assetlerinde bulunur ve stag
   assert.match(mobile, /'src\/partner-repayment-core\.js'/);
   assert.match(server, /'\/src\/partner-repayment-core\.js'/);
   assert.match(frame, /src\/partner-repayment-core\.js\?v=1/);
-  assert.match(index, /src\/app\.js\?v=110/);
-  assert.match(worker, /\/src\/app\.js\?v=110/);
-  assert.match(worker, /rehber-oto-shell-v97/);
+  assert.match(index, /src\/app\.js\?v=111/);
+  assert.match(worker, /\/src\/app\.js\?v=111/);
+  assert.match(worker, /rehber-oto-shell-v98/);
   assert.match(migration, /rehber_validate_partner_repayment_plan_invariants/);
   assert.match(migration, /repaymentPlanId/);
   assert.match(migration, /planAllocations/);
@@ -231,21 +231,21 @@ test('parola yenileme isteği süresiz yüklenmez ve belirsiz sonucu güvenle a�
   assert.match(cloud, /Bir dakika bekleyin, sonra yeni parolanızla giriş yapın/);
   assert.match(cloud, /finish\.textContent='Giriş ekranına dön'/);
   assert.match(index, /src\/cloud-sync\.js\?v=26/);
-  assert.match(worker, /rehber-oto-shell-v97/);
+  assert.match(worker, /rehber-oto-shell-v98/);
   assert.match(worker, /\/src\/invoice-core\.js\?v=5/);
   assert.match(index, /src\/invoice-core\.js\?v=5/);
   assert.match(worker, /\/src\/cloud-sync\.js\?v=26/);
   assert.match(index, /src\/cloud-sync\.js\?v=26/);
   assert.match(index, /src\/supabase-client\.bundle\.js\?v=4/);
   assert.match(worker, /\/src\/supabase-client\.bundle\.js\?v=4/);
-  assert.match(index, /src\/app\.js\?v=110/);
-  assert.match(worker, /\/src\/app\.js\?v=110/);
+  assert.match(index, /src\/app\.js\?v=111/);
+  assert.match(worker, /\/src\/app\.js\?v=111/);
   assert.match(cloud, /code==='same_password'/);
   assert.match(cloud, /mevcut parolanızla aynı\. Farklı bir parola seçin/);
   assert.match(cloud, /Parolalar eşleşmiyor\. İki alanı aynı girin/);
   assert.match(cloud, /aria-invalid/);
-  assert.match(index, /styles\.css\?v=20261231-dark-1/);
-  assert.match(worker, /\/src\/styles\.css\?v=20261231-dark-1/);
+  assert.match(index, /styles\.css\?v=20261231-mobile-account-1/);
+  assert.match(worker, /\/src\/styles\.css\?v=20261231-mobile-account-1/);
   assert.match(styles, /\.workorder-expense-choices\s*\{[^}]*overflow:\s*auto/);
   assert.match(app, /data-action="workorder-expense-link"/);
   assert.match(app, /workorder-expense-link':'cash'/);
@@ -317,7 +317,7 @@ test('şirket kartı ileri migration kasa rol sınırını ve ödeme invariantla
   assert.match(migration,/Taksit ödemeleri kalan taksit tutarını aşamaz/);
   assert.match(migration,/revoke all on function public\.rehber_validate_company_card_invariants\(\) from public,anon,authenticated/);
   assert.match(staging,/yalıtılmış staging ortamı/);assert.match(staging,/Üretim migrationı uygulamayın/);assert.match(staging,/128\.181,35/);assert.match(staging,/beş taksit/);assert.match(staging,/ters kayıt/);
-  assert.match(index,/src\/app\.js\?v=110/);assert.match(worker,/rehber-oto-shell-v97/);
+  assert.match(index,/src\/app\.js\?v=111/);assert.match(worker,/rehber-oto-shell-v98/);
 });
 
 test('yerel mobil önizleme yalnız sentetik kayıt ve yerel dosyalar kullanır', { skip: !fs.existsSync(path.join(root, 'preview/mobile-preview.html')) }, () => {
@@ -372,11 +372,14 @@ test('koyu tema eski izin, iş türü ve katalog yüzeylerini de sistem tercihiy
   ]) assert.ok(styles.includes(selector), `dark surface rule missing: ${selector}`);
   assert.match(app, /dataset\.themeEffective = effectiveAppearance\(\)/);
   assert.match(app, /systemColorScheme\.addEventListener\('change', syncSystemAppearance\)/);
-  assert.match(index, /styles\.css\?v=20261231-dark-1/);
-  assert.match(index, /src\/app\.js\?v=110/);
-  assert.match(worker, /rehber-oto-shell-v97/);
-  assert.match(worker, /\/src\/styles\.css\?v=20261231-dark-1/);
-  assert.match(worker, /\/src\/app\.js\?v=110/);
+  assert.match(index, /styles\.css\?v=20261231-mobile-account-1/);
+  assert.match(index, /src\/app\.js\?v=111/);
+  assert.match(worker, /rehber-oto-shell-v98/);
+  assert.match(worker, /\/src\/styles\.css\?v=20261231-mobile-account-1/);
+  assert.match(worker, /\/src\/app\.js\?v=111/);
+  assert.match(styles, /@media \(max-width: 760px\)[\s\S]*?\.topbar-session-account\.is-active\s*\{\s*display:\s*none;\s*\}/);
+  assert.match(styles, /\.topbar-session-account\s*\{\s*display:\s*inline-flex/);
+  assert.match(app, /function settingsView\(\)[\s\S]*?data-action="cloud-account"/);
 });
 
 test('parola yenileme niyeti reload sonrasında aynı kullanıcıyla döner ve kısa sürede kendiliğinden silinir', () => {

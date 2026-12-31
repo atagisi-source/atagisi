@@ -1,4 +1,190 @@
 (() => {
+  var __create = Object.create;
+  var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __getProtoOf = Object.getPrototypeOf;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __commonJS = (cb, mod) => function __require() {
+    try {
+      return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+    } catch (e) {
+      throw mod = 0, e;
+    }
+  };
+  var __copyProps = (to, from, except, desc) => {
+    if (from && typeof from === "object" || typeof from === "function") {
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    }
+    return to;
+  };
+  var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+    // If the importer is in node compatibility mode or this is not an ESM
+    // file that has been converted to a CommonJS file using a Babel-
+    // compatible transform (i.e. "__esModule" has not been set), then set
+    // "default" to the CommonJS "module.exports" for node compatibility.
+    isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+    mod
+  ));
+
+  // src/barcode-camera-session.js
+  var require_barcode_camera_session = __commonJS({
+    "src/barcode-camera-session.js"(exports, module) {
+      (function(root, factory) {
+        const api = factory();
+        if (typeof module === "object" && module.exports) module.exports = api;
+        if (root) root.RehberBarcodeCameraSession = api;
+      })(typeof globalThis !== "undefined" ? globalThis : exports, function() {
+        "use strict";
+        async function startBarcodeCameraSession({ video, signal, getUserMedia, decode, onError = () => {
+        } }) {
+          let stream = null;
+          let controls = null;
+          let stopped = Boolean(signal?.aborted);
+          let startPromise = null;
+          const release = () => {
+            try {
+              controls?.stop?.();
+            } catch {
+            }
+            controls = null;
+            try {
+              stream?.getTracks?.().forEach((track) => track.stop());
+            } catch {
+            }
+            if (stream && video?.srcObject === stream) video.srcObject = null;
+            try {
+              video?.pause?.();
+            } catch {
+            }
+            stream = null;
+          };
+          const stop = () => {
+            if (stopped) return;
+            stopped = true;
+            release();
+          };
+          signal?.addEventListener("abort", stop, { once: true });
+          const run = async () => {
+            if (stopped) return { stop, isActive: () => false };
+            try {
+              stream = await getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+              if (stopped) {
+                release();
+                return { stop, isActive: () => false };
+              }
+              video.srcObject = stream;
+              await video.play();
+              if (stopped) {
+                release();
+                return { stop, isActive: () => false };
+              }
+              controls = await decode(stream, video, () => !stopped);
+              if (stopped) {
+                release();
+                return { stop, isActive: () => false };
+              }
+              return { stop, isActive: () => !stopped };
+            } catch (error) {
+              stopped = true;
+              release();
+              if (!signal?.aborted) onError(error);
+              return { stop, isActive: () => false, error };
+            }
+          };
+          const start = () => startPromise ||= run();
+          const session = await start();
+          return { ...session, start };
+        }
+        return { startBarcodeCameraSession };
+      });
+    }
+  });
+
+  // src/scan-payload.js
+  var require_scan_payload = __commonJS({
+    "src/scan-payload.js"(exports, module) {
+      (function(root, factory) {
+        const api = factory();
+        if (typeof module === "object" && module.exports) module.exports = api;
+        if (root) root.RehberScanPayload = api;
+      })(typeof globalThis !== "undefined" ? globalThis : exports, function() {
+        "use strict";
+        const JSON_KEYS = ["serial", "serialNumber", "seri", "barcode", "code"];
+        const URL_KEYS = ["serial", "serialNumber", "seri", "sn", "barcode", "code"];
+        const clean = (value) => typeof value === "string" || typeof value === "number" ? String(value).trim() : "";
+        const serialKey = (value) => String(value || "").trim().toUpperCase();
+        const barcodeKey = (value) => String(value || "").trim().replace(/\s+/g, "");
+        const gtinEquivalent = (left, right) => left === right || /^\d{12}$/.test(left) && right === `0${left}` || /^0\d{12}$/.test(left) && right === left.slice(1);
+        function firstUnambiguous(values, source) {
+          const candidates = values.map(clean).filter(Boolean);
+          const unique = [...new Set(candidates)];
+          if (unique.length > 1) return { value: "", source, ambiguous: true };
+          return { value: unique[0] || "", source, ambiguous: false };
+        }
+        function extract(value) {
+          const raw = clean(value);
+          if (!raw) return { value: "", source: "empty", ambiguous: false };
+          if (raw.length > 512) return { value: "", source: "oversize", ambiguous: false };
+          try {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+              const entries = Object.entries(parsed);
+              const values = [];
+              for (const key of JSON_KEYS) {
+                values.push(...entries.filter(([name]) => name.toLowerCase() === key.toLowerCase()).map(([, candidate]) => candidate));
+              }
+              if (values.length) return firstUnambiguous(values, "json");
+            }
+          } catch {
+          }
+          try {
+            const url = new URL(raw);
+            if (url.protocol === "http:" || url.protocol === "https:") {
+              const values = [];
+              for (const key of URL_KEYS) values.push(...url.searchParams.getAll(key));
+              if (values.length) return firstUnambiguous(values, "url");
+            }
+          } catch {
+          }
+          return { value: raw, source: "plain", ambiguous: false };
+        }
+        function resolveSaleCode(payload, items = [], products = [], models = []) {
+          const decoded = extract(payload);
+          if (decoded.ambiguous) return { kind: "ambiguous_payload", ...decoded };
+          const code = decoded.value;
+          if (!code) return { kind: "unknown", ...decoded };
+          const key = serialKey(code);
+          if ((models || []).some((model) => serialKey(model?.code) === key && key)) return { kind: "model_code", ...decoded };
+          const serialMatches = (items || []).filter((item) => serialKey(item?.serial) === key && key);
+          const barcodeMatches = (products || []).filter((product) => gtinEquivalent(barcodeKey(code), barcodeKey(product?.barcode)) && barcodeKey(product?.barcode));
+          if (serialMatches.length > 1) return { kind: "ambiguous_serial", ...decoded };
+          if (serialMatches.length === 1 && barcodeMatches.length) return { kind: "ambiguous_code", ...decoded };
+          if (serialMatches.length === 1) return { kind: "serial", item: serialMatches[0], ...decoded };
+          if (barcodeMatches.length > 1) return { kind: "ambiguous_product", ...decoded };
+          if (barcodeMatches.length === 1) return { kind: "product", product: barcodeMatches[0], ...decoded };
+          if ((products || []).some((product) => [product?.sku, product?.code].some((candidate) => serialKey(candidate) === key && key))) return { kind: "product_code", ...decoded };
+          return { kind: "unknown", ...decoded };
+        }
+        function createScanDeduper({ now = () => Date.now(), interval = 1400 } = {}) {
+          let lastText = "";
+          let lastAt = 0;
+          return (text) => {
+            const value = String(text || "").trim();
+            const at = now();
+            if (!value || value === lastText && at - lastAt < interval) return false;
+            lastText = value;
+            lastAt = at;
+            return true;
+          };
+        }
+        return { extract, resolveSaleCode, createScanDeduper };
+      });
+    }
+  });
+
   // node_modules/ts-custom-error/dist/custom-error.mjs
   function fixProto(target, prototype) {
     var setPrototypeOf = Object.setPrototypeOf;
@@ -33964,58 +34150,26 @@
   );
 
   // src/barcode-camera.js
+  var import_barcode_camera_session = __toESM(require_barcode_camera_session());
+  var import_scan_payload = __toESM(require_scan_payload());
   window.RehberBarcodeCamera = {
     async start(video, onCode, onError, signal) {
       const formats = [BarcodeFormat_default.EAN_13, BarcodeFormat_default.EAN_8, BarcodeFormat_default.UPC_A, BarcodeFormat_default.CODE_128, BarcodeFormat_default.QR_CODE];
       const hints = /* @__PURE__ */ new Map([[DecodeHintType_default.POSSIBLE_FORMATS, formats]]);
       const reader = new BrowserMultiFormatReader2(hints);
-      let stream;
-      let controls;
-      let stopped = Boolean(signal?.aborted);
-      let lastText = "";
-      let lastAt = 0;
-      const stop = () => {
-        stopped = true;
-        try {
-          controls?.stop();
-        } catch {
-        }
-        stream?.getTracks().forEach((track) => track.stop());
-        if (video.srcObject === stream) video.srcObject = null;
-        video.pause?.();
-      };
-      signal?.addEventListener("abort", stop, { once: true });
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }
-        });
-        if (stopped) {
-          stream.getTracks().forEach((track) => track.stop());
-          return { stop };
-        }
-        video.srcObject = stream;
-        await video.play();
-        controls = await reader.decodeFromStream(stream, video, (result, error) => {
-          if (stopped || !result) return;
+      const shouldEmit = import_scan_payload.default.createScanDeduper({ interval: 1400 });
+      return import_barcode_camera_session.default.startBarcodeCameraSession({
+        video,
+        signal,
+        getUserMedia: (constraints) => navigator.mediaDevices.getUserMedia(constraints),
+        decode: (stream, target, isActive) => reader.decodeFromStream(stream, target, (result) => {
+          if (!isActive() || !result) return;
           const text = String(result.getText() || "").trim();
-          const at = Date.now();
-          if (!text || text === lastText && at - lastAt < 1400) return;
-          lastText = text;
-          lastAt = at;
+          if (!shouldEmit(text)) return;
           onCode(text, result.getBarcodeFormat?.());
-        });
-        if (stopped) {
-          controls.stop();
-          stream.getTracks().forEach((track) => track.stop());
-          return { stop };
-        }
-        return { stop };
-      } catch (error) {
-        stop();
-        if (!signal?.aborted) onError(error);
-        return { stop };
-      }
+        }),
+        onError
+      });
     }
   };
 })();

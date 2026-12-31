@@ -1597,3 +1597,110 @@ body.auth-gate-open { overflow: hidden; }
 :root[data-theme-effective="dark"] .calculation { color:var(--muted); }
 :root[data-theme-effective="dark"] .modal input::placeholder,
 :root[data-theme-effective="dark"] .modal textarea::placeholder { color:#a9bdcc; opacity:1; }
+
+.quick-collection-summary { display:grid; gap:6px; margin:0 0 14px; padding:14px; border:1px solid var(--line); border-radius:14px; color:var(--muted); background:var(--canvas); }
+.quick-collection-summary > strong { color:var(--navy); font-size:1.35rem; }
+.quick-collection-summary > small { color:var(--muted); line-height:1.5; }
+.quick-collection-balance { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:2px 0 14px; padding:11px 13px; border:1px solid var(--line); border-radius:12px; color:var(--muted); background:var(--paper); }
+.quick-collection-balance strong { color:var(--navy); }
+.quick-collection-cash-note { line-height:1.5; }
+
+.warranty-queue-toolbar { display:grid; gap:12px; }
+.warranty-filter-row { display:flex; flex-wrap:wrap; gap:8px; }
+.warranty-filter-row .btn { min-height:40px; }
+.warranty-case-list { display:grid; gap:12px; padding:16px; }
+.warranty-case-card,
+.warranty-lookup-result { display:grid; gap:12px; padding:16px; border:1px solid var(--line); border-radius:14px; background:var(--paper); }
+.warranty-case-card-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.warranty-case-card-head > div { display:grid; min-width:0; gap:4px; }
+.warranty-case-card-head h4 { margin:0; }
+.warranty-case-card-head span:not(.tag) { color:var(--muted); overflow-wrap:anywhere; }
+.warranty-case-card > p { margin:0; overflow-wrap:anywhere; }
+.warranty-case-meta { display:flex; flex-wrap:wrap; gap:8px 16px; color:var(--muted); font-size:.83rem; }
+.warranty-case-card .inline-actions { justify-content:flex-start; flex-wrap:wrap; }
+.warranty-lookup-history { display:grid; gap:8px; padding-top:12px; border-top:1px solid var(--line); }
+.warranty-measurements,
+.warranty-manual-end { min-width:0; margin:0; padding:14px; border:1px solid var(--line); border-radius:12px; }
+.warranty-measurements legend,
+.warranty-manual-end legend { padding:0 6px; color:var(--navy); font-weight:700; }
+.warranty-measurements label,
+.warranty-manual-end label { display:grid; gap:6px; color:var(--muted); font-size:.8rem; font-weight:650; }
+.warranty-measurements input,
+.warranty-manual-end input { width:100%; min-height:44px; padding:10px; border:1px solid var(--line); border-radius:9px; color:var(--ink); background:var(--paper); }
+.warranty-manual-end > small { display:block; margin-top:8px; color:var(--muted); }
+.warranty-case-card .tag,
+.warranty-lookup-result .tag { flex:0 0 auto; }
+@media (max-width:680px) {
+  .warranty-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
+  .warranty-metrics .metric:last-child { grid-column:1 / -1; }
+  .warranty-case-list { padding:10px; }
+  .warranty-case-card,
+  .warranty-lookup-result { padding:13px; }
+  .warranty-filter-row { flex-wrap:nowrap; overflow-x:auto; padding:2px 1px 6px; scrollbar-width:thin; }
+  .warranty-filter-row .btn { flex:0 0 auto; min-height:44px; }
+  .warranty-case-card .inline-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); }
+  .warranty-case-card .inline-actions .btn { min-height:44px; }
+}
+:root[data-theme-effective="dark"] #app .warranty-case-card,
+:root[data-theme-effective="dark"] #app .warranty-lookup-result,
+:root[data-theme-effective="dark"] #app .warranty-measurements,
+:root[data-theme-effective="dark"] #app .warranty-manual-end { color:var(--ink); background:var(--theme-raised); border-color:var(--line); }
+:root[data-theme-effective="dark"] #app .warranty-measurements legend,
+:root[data-theme-effective="dark"] #app .warranty-manual-end legend,
+:root[data-theme-effective="dark"] #app .warranty-case-card strong,
+:root[data-theme-effective="dark"] #app .warranty-lookup-result strong { color:var(--ink); }
+:root[data-theme-effective="dark"] #app .warranty-case-meta,
+:root[data-theme-effective="dark"] #app .warranty-case-card-head span:not(.tag),
+:root[data-theme-effective="dark"] #app .warranty-measurements label,
+:root[data-theme-effective="dark"] #app .warranty-manual-end label,
+:root[data-theme-effective="dark"] #app .warranty-manual-end > small { color:var(--muted); }
+:root[data-theme-effective="dark"] #app .warranty-measurements input,
+:root[data-theme-effective="dark"] #app .warranty-manual-end input { color:var(--ink); background:var(--theme-field); border-color:var(--line); }
+
+/* Combined workspace tabs keep the six everyday flows in one clear destination. */
+.workspace-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 8px; margin: 0 0 16px; padding: 7px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); }
+.workspace-tabs button { min-width: 0; min-height: 44px; padding: 9px 12px; border: 1px solid transparent; border-radius: 10px; color: var(--muted); background: transparent; font: inherit; font-weight: 700; cursor: pointer; }
+.workspace-tabs button:hover { color: var(--ink); background: var(--canvas); }
+.workspace-tabs button.active, .workspace-tabs button[aria-selected="true"] { border-color: var(--blue); color: #fff; background: var(--blue); }
+[data-workspace-view="stock"] .inventory-invoices-panel, [data-workspace-view="stock"] .inventory-products-panel { display: none; }
+[data-workspace-view="invoices"] .inventory-group-panel, [data-workspace-view="invoices"] .inventory-model-panel, [data-workspace-view="invoices"] .inventory-serial-panel, [data-workspace-view="invoices"] .inventory-products-panel { display: none; }
+[data-workspace-view="catalog"] .inventory-group-panel, [data-workspace-view="catalog"] .inventory-model-panel, [data-workspace-view="catalog"] .inventory-serial-panel, [data-workspace-view="catalog"] .inventory-invoices-panel { display: none; }
+[data-workspace-view="invoices"] .inventory-mobile-cards, [data-workspace-view="catalog"] .inventory-mobile-cards { display: none; }
+[data-workspace-view="planning"] .inventory-stock-view { display: none; }
+.sale-advanced-details { margin: 10px 0; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--canvas); }
+.sale-advanced-details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--blue); font-weight: 750; }
+.sale-advanced-details > .muted { margin: 0 0 10px; font-size: .83rem; }
+@media (max-width: 700px) {
+  .workspace-tabs { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 5px; padding: 5px; }
+  .workspace-tabs button { min-height: 44px; padding: 7px; font-size: .78rem; }
+}
+.inventory-mobile-cards, .catalog-mobile-cards { display: none; }
+.inventory-mobile-card, .catalog-mobile-card { display: grid; gap: 8px; min-width: 0; padding: 13px; border: 1px solid var(--line); border-radius: 14px; color: var(--ink); background: var(--paper); }
+.inventory-mobile-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; color: var(--navy); }
+.inventory-mobile-card p, .catalog-mobile-card p { margin: 0; color: var(--muted); font-size: .85rem; }
+.inventory-mobile-card-meta { display: grid; gap: 4px; color: var(--muted); font-size: .8rem; }
+.inventory-mobile-card .inline-actions, .catalog-mobile-card .inline-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+@media (max-width: 760px) {
+  .inventory-mobile-cards, .catalog-mobile-cards { display: grid; gap: 9px; margin: 0 0 14px; }
+  .inventory-serial-panel .inventory-serial-table, .inventory-products-panel .table-wrap, .business-products-table { display: none; }
+}
+@media (max-width: 760px) { .catalog-product-table { display: none; } }
+
+/* Invoice funding reconciliation: source links do not create accounting totals. */
+.invoice-funding-panel{margin:1.1rem 0;border:1px solid var(--line);border-radius:1rem;overflow:hidden}
+.invoice-funding-panel>.panel-header{align-items:center;gap:1rem;flex-wrap:wrap}
+.invoice-funding-panel>.panel-header h3{margin:0}
+.invoice-funding-panel>.panel-header span,.invoice-funding-row small{display:block;color:var(--muted);font-size:.9rem;margin-top:.25rem}
+.invoice-funding-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6rem;padding:1rem 1.1rem}
+.invoice-funding-totals>div{padding:.75rem;border-radius:.7rem;background:var(--canvas);min-width:0}
+.invoice-funding-totals span{display:block;color:var(--muted);font-size:.82rem}
+.invoice-funding-totals strong{display:block;margin-top:.2rem;overflow-wrap:anywhere}
+.invoice-funding-list{padding:0 1rem 1rem}
+.invoice-funding-row{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:.8rem 0;border-top:1px solid var(--line)}
+.invoice-funding-row>strong{white-space:nowrap}
+.invoice-funding-row .tag{display:inline-flex;margin-top:.35rem}
+.invoice-funding-row.legacy{opacity:.9}
+.invoice-funding-form textarea{width:100%;resize:vertical}
+.invoice-funding-form .funding-verification{align-items:flex-start;gap:.65rem}
+.invoice-funding-form .funding-verification input{margin-top:.25rem;min-width:1rem;min-height:1rem}
+@media(max-width:640px){.invoice-funding-totals{grid-template-columns:repeat(2,minmax(0,1fr));padding:.75rem}.invoice-funding-list{padding:0 .75rem .75rem}.invoice-funding-row{align-items:flex-start}.invoice-funding-row>strong{white-space:normal;text-align:right}.invoice-funding-panel>.panel-header .btn{width:100%}}

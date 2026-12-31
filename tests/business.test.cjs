@@ -6,7 +6,7 @@ const path = require('node:path');
 
 function app() {
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
-  const instrumented = source.replace('  bindImport(); render();', '  render = () => {}; toast = () => {}; printDocument = (title,body) => printedReports.push({title,body}); globalThis.testApi = { db, currentUser, dashboardView, reportsView, suppliersView, workOrdersView, customersView, settingsView, paymentMethodTotals, reportScrapForecast, physicalStockGrossValue, exportReportCsv, printReportSummary, getDb: () => db, setWorkOrderMobileFilter: value => { workOrderMobileFilter=value; }, save, resetEmpty, restoreReset, normalize, validateBackupCandidate, importBackupData, modelFields, modelDuplicate, balance, partnerBalance, partnerPaidTotal, supplierBalance, supplierPaidBreakdown, supplierPaidTotal, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, markPurchaseInvoicePaid, recordPriceDifference, recordPriceDifferenceReceipt, reversePriceDifferenceReceipt, reversePriceDifference, priceDifferenceSettlement, currentItemGrossCost, currentSaleCost, supplierOpenDebts, undoPurchaseInvoice, recordSale, recordSaleBatch, recordQuickWorkOrder, appendInventoryConsumption, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeSupplierReconciliation, financeExpenseTotals, financeExpenseCategoryRows, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, stockPlanning, suggestedSalePriceForMargin, findVartaStockModel, netProfitReport, partnerExpenseBreakdown, updateWorkOrderExpenseLinks, showWorkOrder, openWorkOrderExpenseLink, setAppearance: setAppearancePreference, getAppearance: () => appearancePreference, workOrderTotals, appointmentCapacityState, activeServiceWorkOrders, appointmentDaySummary, appointmentMonthDates, setAppointmentCalendarDate, appointmentsView, setAppointmentDate: day => { appointmentSelectedDate = day; appointmentCalendarMonth = day.slice(0,7); }, addMonths, customerFigures, warrantyIsActive, matchesInventory, inventoryView, quickView, setReportPeriod: (from,to) => { reportFrom=from; reportTo=to; }, setQuery: value => { query = value; } };');
+  const instrumented = source.replace('  bindImport(); render();', '  bindImport(); render = () => {}; toast = () => {}; printDocument = (title,body) => printedReports.push({title,body}); globalThis.testApi = { db, currentUser, layout, nav, dashboardView, reportsView, suppliersView, workOrdersView, customersView, settingsView, paymentMethodTotals, reportScrapForecast, physicalStockGrossValue, exportReportCsv, printReportSummary, getDb: () => db, setWorkspaceView: (kind,value) => { if(kind===\'inventory\') inventoryWorkspaceView=value; if(kind===\'sales\') salesWorkspaceView=value; if(kind===\'operations\') operationsWorkspaceView=value; }, setActiveView: value => { activeView=value; }, setRole: (role,permissions=null) => { currentUser.role=role; currentUser.permissions=permissions; }, setWorkOrderMobileFilter: value => { workOrderMobileFilter=value; }, setWarrantyFilter: value => { warrantyQueueFilter=value; }, setWarrantySearch: value => { warrantyQueueSearch=value; }, save, resetEmpty, restoreReset, normalize, validateBackupCandidate, importBackupData, modelFields, modelDuplicate, balance, recordCustomerCollection, submitQuickCustomerCollection, openCustomerCollection, customerDetail, partnerBalance, partnerPaidTotal, invoiceFundingSummary, invoiceFundingReconciliation, recordPurchaseInvoiceFunding, reversePurchaseInvoiceFunding, supplierBalance, supplierPaidBreakdown, supplierPaidTotal, pendingRemaining, pendingReceiptEstimate, updatePendingEstimate, recordPendingReceipt, undoPendingReceipt, recordPurchaseInvoice, purchaseInvoiceDetail, openPurchaseInvoiceFunding, markPurchaseInvoicePaid, recordPriceDifference, recordPriceDifferenceReceipt, reversePriceDifferenceReceipt, reversePriceDifference, priceDifferenceSettlement, currentItemGrossCost, currentSaleCost, supplierOpenDebts, undoPurchaseInvoice, recordSale, recordSaleBatch, recordQuickWorkOrder, appendInventoryConsumption, applyTransactionReversal, batteryForSerial, productForBarcode, businessProductStock, financeIncomeTotals, financeSupplierReconciliation, financeExpenseTotals, financeExpenseCategoryRows, receiveOldBattery, disposeScrap, undoScrapDisposal, undoScrapReceipt, reverseTransaction, serviceBillable, calculateTotals, calculateSaleTotals, saleTaxAfterOldBattery, recordedSaleTaxAfterOldBattery, netPurchaseCost, calculateWeightedStockAverage, stockPlanning, suggestedSalePriceForMargin, findVartaStockModel, netProfitReport, partnerExpenseBreakdown, updateWorkOrderExpenseLinks, showWorkOrder, openWorkOrderExpenseLink, setAppearance: setAppearancePreference, getAppearance: () => appearancePreference, workOrderTotals, appointmentCapacityState, activeServiceWorkOrders, appointmentDaySummary, appointmentMonthDates, setAppointmentCalendarDate, appointmentsView, setAppointmentDate: day => { appointmentSelectedDate = day; appointmentCalendarMonth = day.slice(0,7); }, addMonths, customerFigures, warrantyIsActive, warrantyStatuses, warrantyTransitions, warrantyCaseStatus, warrantyCaseIsOpen, warrantyCaseForReplacement, warrantyCaseForHeldItem, itemSaleAvailable, itemPhysicalStock, warrantyCoverageAt, validWarrantyDate, warrantyCaseAge, warrantyQueueRows, warrantyCaseFinancialSummary, createWarrantyCase, updateWarrantyCaseDetails, transitionWarrantyCase, warrantyView, openWarrantyCase, openWarrantyTransition, showWarrantyCase, today, matchesInventory, inventoryView, quickView, salesHistoryView, salesView, servicesView, operationsView, customerIdentityMatches, cashView, cashAccountBalance, companyCardPanelMarkup, companyCardPaymentSummary, companyInvoiceRemainingCents, registerCompanyCard, recordCompanyCardCharge, updateCompanyCardInstallments, recordCompanyCardPayment, reverseCompanyCardPayment, setReportPeriod: (from,to) => { reportFrom=from; reportTo=to; }, setQuery: value => { query = value; } };');
   assert.notEqual(instrumented, source);
   const values = new Map();
   const savedEvents = [];
@@ -16,8 +16,8 @@ function app() {
   const printedReports = [], downloadBlobs = [], downloads = [];
   const modalNodes = [];
   class TestBlob { constructor(parts, options) { this.parts = parts; this.type = options?.type || ''; } async text() { return this.parts.join(''); } }
-  const makeElement = () => { const element = { href: '', download: '', className: '', innerHTML: '', handlers: {}, classList: { add() {} }, addEventListener(type, callback) { this.handlers[type] = callback; }, querySelector(selector) { if (selector === '#workorder-expense-link-form') { this.form ||= { submitHandler: null, inputs: [], addEventListener(type, callback) { if (type === 'submit') this.submitHandler = callback; }, querySelectorAll() { return this.inputs; } }; return this.form; } if (selector === '[data-action="workorder-expense-link"]') { this.expenseLink ||= makeElement(); return this.expenseLink; } return null; }, querySelectorAll() { return []; }, remove() { this.removed = true; }, click() { this.handlers.click?.({ target: this, currentTarget: this, preventDefault() {} }); downloads.push({ href: this.href, download: this.download }); } }; return element; };
-  const context = { document: { documentElement, addEventListener: (type, callback, options) => documentListeners.push({ type, callback, options }), createElement: makeElement, body: { append: node => modalNodes.push(node) } }, systemColorScheme, URL: { createObjectURL: blob => { downloadBlobs.push(blob); return `blob:test-${downloadBlobs.length}`; }, revokeObjectURL: () => {} }, Blob: TestBlob, setTimeout: () => 0, printedReports, window: { isSecureContext: true, matchMedia: () => systemColorScheme, dispatchEvent: event => savedEvents.push(event), addEventListener: () => {}, print: () => {} }, CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options?.detail; } }, InvoiceCore: require('../src/invoice-core.js'), localStorage: { getItem: key => values.get(key) ?? null, setItem: (key,value) => values.set(key,String(value)), removeItem: key => values.delete(key) }, confirm: () => true, prompt: () => 'Yanlış teslim', structuredClone, Intl, Date, Math, Number, String, Array, Object, JSON };
+  const makeElement = () => { const element = { href: '', download: '', className: '', innerHTML: '', handlers: {}, classList: { add() {} }, addEventListener(type, callback) { this.handlers[type] = callback; }, get firstElementChild() { return this.innerHTML ? { innerHTML: this.innerHTML } : null; }, querySelector(selector) { if (selector === '.form-actions') { this.footer ||= { before: node => { this.fundingPanel = node; } }; return this.footer; } if (selector === '#workorder-expense-link-form') { this.form ||= { submitHandler: null, inputs: [], addEventListener(type, callback) { if (type === 'submit') this.submitHandler = callback; }, querySelectorAll() { return this.inputs; } }; return this.form; } if (selector === '[data-action="workorder-expense-link"]') { this.expenseLink ||= makeElement(); return this.expenseLink; } return null; }, querySelectorAll() { return []; }, remove() { this.removed = true; }, click() { this.handlers.click?.({ target: this, currentTarget: this, preventDefault() {} }); downloads.push({ href: this.href, download: this.download }); } }; return element; };
+  const context = { document: { documentElement, addEventListener: (type, callback, options) => documentListeners.push({ type, callback, options }), createElement: makeElement, body: { append: node => modalNodes.push(node) } }, systemColorScheme, URL: { createObjectURL: blob => { downloadBlobs.push(blob); return `blob:test-${downloadBlobs.length}`; }, revokeObjectURL: () => {} }, Blob: TestBlob, setTimeout: () => 0, printedReports, window: { isSecureContext: true, matchMedia: () => systemColorScheme, dispatchEvent: event => savedEvents.push(event), addEventListener: () => {}, print: () => {} }, CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options?.detail; } }, InvoiceCore: require('../src/invoice-core.js'), InvoiceFundingCore: require('../src/invoice-funding-core.js'), localStorage: { getItem: key => values.get(key) ?? null, setItem: (key,value) => values.set(key,String(value)), removeItem: key => values.delete(key) }, confirm: () => true, prompt: () => 'Yanlış teslim', structuredClone, Intl, Date, Math, Number, String, Array, Object, JSON };
   vm.createContext(context);
   vm.runInContext(instrumented, context);
   context.testApi.getEffectiveAppearance = () => documentElement.dataset.themeEffective;
@@ -31,6 +31,56 @@ function app() {
   context.testApi.modalNodes = modalNodes;
   return context.testApi;
 }
+
+function cardFixture() {
+  const a=app();a.setRole('admin');const db=a.getDb(),today=a.today(),[year,month,day]=today.split('-').map(Number),dueMonth=month===12?1:month+1,dueYear=month===12?year+1:year,firstDueDate=`${dueYear}-${String(dueMonth).padStart(2,'0')}-${String(Math.min(day,28)).padStart(2,'0')}`;
+  db.suppliers=[{id:'karat',name:'Karat · sentetik'}];db.purchaseInvoices=[{id:'paid-4878',supplierId:'karat',invoiceNo:'DKE2026000004878',date:today,payment:'paid',totals:{total:11801758},priceDifferences:[]},{id:'paid-5005',supplierId:'karat',invoiceNo:'DKE2026000005005',date:today,payment:'paid',totals:{total:1016377},priceDifferences:[]}];db.items=[];db.sales=[];db.payments=[];db.cashAccounts=[{id:'bank-main',name:'Banka · test',kind:'Banka',openingBalance:300000,active:true}];db.cashMovements=[];db.supplierPayments=[];db.companyCards=[];db.companyCardCharges=[];db.companyCardPayments=[];
+  const card=a.registerCompanyCard({name:'Şirket kartı · sentetik',bank:'Banka · sentetik',last4:'1234',creditLimit:'200000',statementDay:'20',paymentDay:'10'});
+  return {a,db,card,today,firstDueDate};
+}
+
+test('şirket kartı iki ödenmiş alış faturasını 5 eşit taksitle bağlar; alış, kâr ve banka bakiyesi değişmez',()=>{
+  const {a,db,card,today,firstDueDate}=cardFixture(),incomeBefore=JSON.stringify(a.financeIncomeTotals({from:today,to:today})),profitBefore=JSON.stringify(a.netProfitReport()),cashBefore=a.getDb().cashAccounts[0].openingBalance;
+  const charge=a.recordCompanyCardCharge({cardId:card.id,reference:'EXTRE-TEST-001',date:today,amount:'128181.35',installmentCount:'5',firstDueDate,invoiceIds:['paid-4878','paid-5005'],feeAmount:'0',interestAmount:'0'});
+  assert.equal(charge.amount,128181.35);assert.equal(charge.invoiceAllocations.reduce((sum,row)=>sum+row.amount,0),128181.35);assert.equal(charge.installments.length,5);assert.deepEqual(charge.installments.map(row=>row.amount),Array(5).fill(25636.27));assert.equal(charge.installments.reduce((sum,row)=>sum+Math.round(row.amount*100),0),12818135);
+  assert.equal(db.supplierPayments.length,2);assert.deepEqual(db.supplierPayments.map(row=>row.amount).sort((x,y)=>x-y),[10163.77,118017.58]);assert.ok(db.supplierPayments.every(row=>row.paymentMethod==='company_card'&&row.companyCardChargeId===charge.id));assert.equal(db.cashMovements.length,0);assert.equal(a.getDb().cashAccounts[0].openingBalance,cashBefore);assert.equal(a.supplierBalance('karat'),0);assert.equal(JSON.stringify(a.financeIncomeTotals({from:today,to:today})),incomeBefore);assert.equal(JSON.stringify(a.netProfitReport()),profitBefore);assert.equal(a.companyCardPaymentSummary({from:today,to:today}).outstanding,128181.35);
+  assert.throws(()=>a.recordCompanyCardCharge({cardId:card.id,reference:'EXTRE-TEST-001',date:today,amount:'128181.35',installmentCount:'5',firstDueDate,invoiceIds:['paid-4878','paid-5005']}),/referansı/);assert.throws(()=>a.recordCompanyCardCharge({cardId:card.id,reference:'EXTRE-TEST-002',date:today,amount:'128181.35',installmentCount:'5',firstDueDate,invoiceIds:['paid-4878','paid-5005']}),/daha önce şirket kartına/);
+});
+
+test('şirket kartı taksit ödemesi yalnız seçili bankadan çıkar, kısmi ödeme/idempotency ve geri alma denetlenir',()=>{
+  const {a,db,card,today,firstDueDate}=cardFixture(),charge=a.recordCompanyCardCharge({cardId:card.id,reference:'BANKA-TEST-01',date:today,amount:'128181.35',installmentCount:'5',firstDueDate,invoiceIds:['paid-4878','paid-5005']}),cashBefore=a.cashAccountBalance('bank-main'),profitBefore=JSON.stringify(a.netProfitReport()),incomeBefore=JSON.stringify(a.financeIncomeTotals({from:today,to:today}));
+  const payment=a.recordCompanyCardPayment({cardId:card.id,accountId:'bank-main',date:today,requestKey:'synthetic-request-1',allocations:[{installmentId:charge.installments[0].id,amount:'5000.00'},{installmentId:charge.installments[1].id,amount:'10636.27'}]});assert.equal(payment.amount,15636.27);assert.equal(a.cashAccountBalance('bank-main'),cashBefore-15636.27);assert.equal(a.companyCardPaymentSummary({from:today,to:today}).outstanding,112545.08);assert.equal(db.cashMovements.length,1);assert.equal(db.cashMovements[0].direction,'out');assert.equal(db.cashMovements[0].sourceType,'company_card_payment');assert.equal(a.supplierBalance('karat'),0);assert.equal(JSON.stringify(a.financeIncomeTotals({from:today,to:today})),incomeBefore);assert.equal(JSON.stringify(a.netProfitReport()),profitBefore);
+  assert.equal(a.recordCompanyCardPayment({cardId:card.id,accountId:'bank-main',date:today,requestKey:'synthetic-request-1',allocations:[{installmentId:charge.installments[0].id,amount:'5000.00'}]}).id,payment.id);assert.equal(db.companyCardPayments.length,1);assert.equal(db.cashMovements.length,1);
+  assert.throws(()=>a.recordCompanyCardPayment({cardId:card.id,accountId:'bank-main',date:today,requestKey:'too-much',allocations:[{installmentId:charge.installments[0].id,amount:'30000.00'}]}),/kalan tutarı aşamaz/);assert.throws(()=>a.recordCompanyCardPayment({cardId:card.id,accountId:'no-account',date:today,requestKey:'bad-account',allocations:[{installmentId:charge.installments[0].id,amount:'1.00'}]}),/banka hesabı seçin/);
+  a.reverseCompanyCardPayment(payment.id,{reason:'Sentetik geri alma denemesi',date:today});assert.equal(a.cashAccountBalance('bank-main'),cashBefore);assert.equal(a.companyCardPaymentSummary({from:today,to:today}).outstanding,128181.35);assert.equal(a.companyCardPaymentSummary({from:today,to:today}).bankPayments,15636.27);assert.equal(a.companyCardPaymentSummary({from:today,to:today}).bankReversals,15636.27);assert.equal(a.companyCardPaymentSummary({from:today,to:today}).bankNet,0);assert.equal(db.cashMovements.length,2);assert.equal(db.cashMovements[1].direction,'in');assert.throws(()=>a.reverseCompanyCardPayment(payment.id,{reason:'ikinci kez',date:today}),/daha önce geri alınmış/);
+});
+
+test('vadeli faturanın kartla kapanması tedarikçi borcunu azaltır; masraf/faiz takside ayrı kalır ve farklı kart bağımsızdır',()=>{
+  const {a,db,card,today,firstDueDate}=cardFixture();db.purchaseInvoices.push({id:'credit-1',supplierId:'karat',invoiceNo:'CREDIT-SYN-01',date:today,payment:'credit',totals:{total:9718681},priceDifferences:[]});db.items.push({id:'credit-item-1',serial:'SYN-CREDIT-1',supplierId:'karat',purchaseInvoiceId:'credit-1',purchasePayment:'credit',costPrice:97186.81,status:'stock'});assert.equal(a.supplierBalance('karat'),97186.81);
+  const second=a.registerCompanyCard({name:'Yedek · sentetik',bank:'Başka banka · sentetik'}),charge=a.recordCompanyCardCharge({cardId:second.id,reference:'CREDIT-CHARGE-1',date:today,amount:'97186.81',installmentCount:'3',firstDueDate,invoiceIds:['credit-1'],feeAmount:'12.50',interestAmount:'8.00'});assert.equal(a.supplierBalance('karat'),0);assert.equal(db.supplierPayments.length,1);assert.equal(db.cashMovements.length,0);assert.equal(charge.installments.reduce((sum,row)=>sum+Math.round(row.amount*100),0),9718681+1250+800);assert.equal(charge.invoiceIds[0],'credit-1');
+  const adjusted=charge.installments.map((row,index)=>({...row,amount:index===0?row.amount+0.01:index===1?row.amount-0.01:row.amount}));a.updateCompanyCardInstallments(charge.id,adjusted);assert.equal(charge.installments.reduce((sum,row)=>sum+Math.round(row.amount*100),0),9718681+1250+800);assert.equal(a.companyCardPaymentSummary({from:today,to:today}).outstanding,97186.81+12.50+8);assert.throws(()=>a.updateCompanyCardInstallments(charge.id,charge.installments.map(row=>({...row,dueDate:'2020-01-01'}))),/alış tarihinden önce olamaz/);
+});
+
+test('şirket kartında rol, geçmiş ödeme eşleştirmesi, tutar ve yedek güvenlik doğrulanır',()=>{
+  const {a,db,card,today,firstDueDate}=cardFixture();a.setRole('viewer');assert.throws(()=>a.registerCompanyCard({name:'Engelli',bank:'Banka'}),/yetkiniz yok/);assert.throws(()=>a.recordCompanyCardCharge({cardId:card.id,reference:'NOPE',date:today,amount:'1',installmentCount:1,firstDueDate}),/yetkisi gerekir/);a.setRole('admin');
+  assert.throws(()=>a.recordCompanyCardCharge({cardId:card.id,reference:'FUTURE',date:'2999-01-01',amount:'1',installmentCount:1,firstDueDate:'2999-01-01'}),/bugünden ileri/);
+  db.supplierPayments.push({id:'legacy-unlinked',supplierId:'karat',date:today,amount:118017.58,note:'Belgesiz eşleşmeyen önceki ödeme'});assert.throws(()=>a.recordCompanyCardCharge({cardId:card.id,reference:'LEGACY-MATCH',date:today,amount:'118017.58',installmentCount:1,firstDueDate,invoiceIds:['paid-4878']}),/eşleşmemiş ödeme/);assert.equal(db.companyCardCharges.length,0);
+  const backup=structuredClone(db);backup.expenseCategories=[];backup.assetCategories=[];backup.companyCards[0].cardNumber='4111111111111111';assert.throws(()=>a.validateBackupCandidate(backup),/kart numarası/);
+  db.supplierPayments=[];a.recordCompanyCardCharge({cardId:card.id,reference:'SAFE-PAN',date:today,amount:'118017.58',installmentCount:1,firstDueDate,invoiceIds:['paid-4878']});
+  const cashHtml=a.cashView(),reportHtml=a.reportsView();assert.match(cashHtml,/Şirket kredi kartları \/ taksitler/);assert.match(cashHtml,/Kartlı alış ekle/);assert.match(cashHtml,/Taksit öde/);assert.match(reportHtml,/Açık kart borcu · bugün/);assert.match(reportHtml,/Fiili banka çıkışı · dönem/);assert.match(reportHtml,/Taksit ödeme planı/);
+  a.setRole('viewer');assert.doesNotMatch(a.companyCardPanelMarkup(false),/Kartlı alış ekle/);assert.doesNotMatch(a.companyCardPanelMarkup(false),/>Taksit öde<\/button>/);assert.match(a.companyCardPanelMarkup(true),/Açık kart borcu/);
+});
+
+test('şirket kartı yükümlülüğü CSV ve yazdırma raporunda satış ve kârdan ayrı görünür',async()=>{
+  const {a,db,card,today,firstDueDate}=cardFixture();a.setRole('admin');
+  a.recordCompanyCardCharge({cardId:card.id,reference:'EXPORT-TEST-01',date:today,amount:'128181.35',installmentCount:5,firstDueDate,invoiceIds:['paid-4878','paid-5005']});
+  a.setReportPeriod(today,today);a.exportReportCsv();
+  const csv=await a.downloadBlobs.at(-1).text();
+  assert.match(csv,/Şirket kredi kartı yükümlülüğü ve banka ödemesi/);assert.match(csv,/Kartlı alış \/ taksit yükümlülüğü · dönem · masraflar ayrı/);assert.match(csv,/128181\.35/);assert.match(csv,/Açık kredi kartı borcu · bugün · dönem dışı/);assert.match(csv,/DKE2026000004878, DKE2026000005005/);assert.doesNotMatch(csv,/Fatura bağlı değil/);
+  a.printReportSummary();const printed=a.printedReports.at(-1)?.body||'';
+  assert.match(printed,/Kart alışları banka bakiyesinden düşmez/);assert.match(printed,/KDV veya kârı yeniden saymaz/);assert.match(printed,/Açık kart borcu · bugün · dönem dışı/);assert.match(printed,/25\.636,27/);
+  assert.equal(db.cashMovements.length,0);assert.equal(a.companyCardPaymentSummary({from:today,to:today}).bankNet,0);
+});
 
 test('garanti ay sonunu ve artık yılı taşırmadan hesaplar', () => {
   const { addMonths } = app();
@@ -56,6 +106,45 @@ test('hızlı iş emri müşteriyi, aracı ve iş emrini aynı kayıtta bağlar;
   assert.equal(a.db.vehicles[0].plate,'34ABC123');assert.equal(a.db.vehicles[0].customerId,a.db.customers[0].id);assert.equal(first.customerId,a.db.customers[0].id);assert.equal(first.vehicleId,a.db.vehicles[0].id);assert.equal(first.module,'battery');
 });
 
+test('müşteri ve plaka araması kayıtlı cari/araçla güvenle eşleşir; aynı adlı farklı kişi ayrı kalır',()=>{
+  const a=app();a.db.customers=[{id:'same-name-a',name:'Deniz Örnek',phone:'0532 111 22 33'}];a.db.vehicles=[{id:'vehicle-a',customerId:'same-name-a',plate:'34ABC123',brand:'Mercedes-Benz',model:'E Serisi'}];
+  const normalized=a.customerIdentityMatches({name:'  deniz   örnek ',phone:'+90 (532) 111-22-33'});
+  assert.deepEqual(normalized.byName.map(row=>row.id),['same-name-a']);assert.deepEqual(normalized.byPhone.map(row=>row.id),['same-name-a']);
+  const reused=a.recordQuickWorkOrder({customerName:'Deniz Örnek',customerPhone:'+90 (532) 111-22-33',newVehiclePlate:'34 abc 123',module:'lighting'},{requestId:'known-client'});
+  assert.equal(reused.customerId,'same-name-a');assert.equal(reused.vehicleId,'vehicle-a');assert.equal(a.db.customers.length,1);assert.equal(a.db.vehicles.length,1);
+  const distinct=a.recordQuickWorkOrder({customerName:'Deniz Örnek',customerPhone:'0532 999 00 00',module:'lighting'},{requestId:'different-client'});
+  assert.notEqual(distinct.customerId,'same-name-a');assert.equal(a.db.customers.length,2,'aynı isim ve farklı telefon ayrı cari olarak kalır');
+  assert.throws(()=>a.recordQuickWorkOrder({customerName:'Deniz Örnek',module:'lighting'},{requestId:'ambiguous-client'}),/mevcut cariyi listeden seçin/);
+  assert.throws(()=>a.recordQuickWorkOrder({customerName:'Başka Ad',customerPhone:'0532 111 22 33',module:'lighting'},{requestId:'phone-collision'}),/telefon.*adına kayıtlı/);
+  assert.equal(a.db.customers.length,2);assert.equal(a.db.vehicles.length,1);
+});
+
+test('birleşik menüler tek çalışma alanı sunar, eski yetki anahtarlarını korur ve görünüm hesapları değiştirmez',()=>{
+  const a=app(),db=a.getDb();db.products.push({id:'catalog-part',name:'Sentetik ampul',kind:'product',unit:'adet',stock:2,salePrice:50,unitCost:20});db.purchaseInvoices.push({id:'invoice-1',invoiceNo:'SYN-001',date:'2026-12-24',payment:'paid',totals:{total:12000},lines:[],priceDifferences:[]});db.services.push({id:'field-1',customerId:'customer-1',date:'2026-12-30',stage:'completed',serviceFee:300,roadFee:0});db.workOrders.push({id:'shop-1',number:'SYN-WO-1',customerId:'customer-1',date:'2026-12-30',stage:'completed',title:'Sentetik atölye işi',laborPrice:250,lines:[]});
+  const shell=a.layout('<main>fixture</main>');
+  assert.match(shell,/data-view="inventory"[^>]*>[\s\S]*?Stok \/ Katalog/);assert.match(shell,/data-view="sales"[^>]*>[\s\S]*?Satış/);assert.match(shell,/data-view="workorders"[^>]*>[\s\S]*?İş Emirleri/);
+  assert.doesNotMatch(shell,/data-view="(?:quick|products|services)"/,'eski çalışma alanları menüde ayrı hedef olarak gösterilmez');
+  assert.match(a.nav('quick','Eski satış adresi'),/data-view="quick"/,'eski çağrı noktası hâlâ yetkiyle çözülebilir');
+  assert.match(a.nav('products','Eski katalog adresi'),/data-view="products"/);assert.match(a.nav('services','Eski saha adresi'),/data-view="services"/);
+  const before={income:structuredClone(a.financeIncomeTotals()),expenses:structuredClone(a.financeExpenseTotals()),stock:a.physicalStockGrossValue(),supplier:a.supplierBalance('supplier-1'),state:JSON.stringify(db)};
+  a.setWorkspaceView('inventory','stock');assert.match(a.inventoryView(),/data-workspace-view="stock"/);assert.match(a.inventoryView(),/Seri numaralı aküler/);
+  a.setWorkspaceView('inventory','invoices');const invoices=a.inventoryView();assert.match(invoices,/data-workspace-view="invoices"/);assert.match(invoices,/SYN-001/);
+  a.setWorkspaceView('inventory','catalog');const catalog=a.inventoryView();assert.match(catalog,/data-workspace-view="catalog"/);assert.match(catalog,/Sentetik ampul/);assert.match(catalog,/Ürün \/ hizmet kataloğu/);assert.match(catalog,/catalog-mobile-cards inventory-catalog-mobile-cards/);
+  const styles=fs.readFileSync(path.join(__dirname,'..','src','styles.css'),'utf8');assert.match(styles,/\[data-workspace-view="invoices"\] \.inventory-mobile-cards/,'fatura sekmesinde seri akü kartları mobilde de gizli kalmalı');
+  a.setWorkspaceView('sales','new');const sale=a.salesView();assert.match(sale,/data-sales-workspace-tab="new"/);assert.match(sale,/data-action="sale-scan"/);assert.match(sale,/data-action="open-sale"/);assert.match(sale,/Ürün veya seri numarası ara/);
+  a.setWorkspaceView('sales','history');const history=a.salesView();assert.match(history,/data-sales-workspace-tab="history"/);assert.match(history,/Satış cirosu/);
+  a.setWorkspaceView('operations','workshop');const workshop=a.operationsView();assert.match(workshop,/data-operations-workspace-tab="workshop"/);assert.match(workshop,/Sentetik atölye işi/);
+  a.setWorkspaceView('operations','field');const field=a.operationsView();assert.match(field,/data-operations-workspace-tab="field"/);assert.match(field,/Yerinde Hizmet/);
+  assert.equal(JSON.stringify(a.financeIncomeTotals()),JSON.stringify(before.income));assert.equal(JSON.stringify(a.financeExpenseTotals()),JSON.stringify(before.expenses));assert.equal(a.physicalStockGrossValue(),before.stock);assert.equal(a.supplierBalance('supplier-1'),before.supplier);assert.equal(JSON.stringify(a.getDb()),before.state,'yalnız görünüm değiştirmek iş verisine dokunmaz');
+  a.setRole('service');assert.equal(a.nav('sales','Satış'),'','birleşik satış menüsü satış izni olmayan servis hesabına açılmaz');assert.match(a.nav('inventory','Stok / Katalog'),/data-view="inventory"/,'ürün kataloğu izni birleşik hedefe taşınır');
+});
+
+test('ana ekrandaki yeni satış, barkod ve tahsilat kısayolları birleşik Satış akışını açar',()=>{
+  const a=app(),home=a.dashboardView();
+  assert.match(home,/data-action="open-sale"/);assert.match(home,/data-mobile-scan/);assert.match(home,/data-action="open-payment"/);assert.match(home,/data-view="sales"/);
+  assert.match(home,/\+ Yeni satış · QR \/ plaka/);assert.doesNotMatch(home,/\+ Hızlı satış/);
+});
+
 test('telefon iş emri ekranı açık/tamamlandı/tümü filtrelerini ve aramayı uygular',()=>{
   const a=app(),db=a.getDb();
   db.customers.push({id:'preview-customer',name:'Örnek Müşteri',type:'individual'});
@@ -73,6 +162,67 @@ test('telefon iş emri ekranı açık/tamamlandı/tümü filtrelerini ve aramay�
 test('müşteri mobil kartları aynı cari özet ve yetkili hareket/düzenle eylemlerini içerir',()=>{
   const a=app(),db=a.getDb();db.customers.push({id:'mobile-customer',name:'Örnek Cari',type:'company',phone:'02125550101',paymentTermDays:30,creditLimit:25000});
   const view=a.customersView();assert.match(view,/mobile-customer-list/);assert.match(view,/Örnek Cari/);assert.match(view,/data-action="customer-detail" data-id="mobile-customer"/);assert.match(view,/data-action="edit-customer" data-id="mobile-customer"/);
+});
+
+function customerCollectionFixture() {
+  const a=app();
+  a.db.customers=[{id:'cust-1',name:'Sentetik Cari',type:'company',paymentTermDays:0,creditLimit:0}];
+  a.db.sales=[{id:'sale-1',customerId:'cust-1',date:'2026-12-29',price:1000,catalogTotal:0}];
+  a.db.services=[{id:'service-1',customerId:'cust-1',date:'2026-12-29',roadFee:100,serviceFee:200,billingMode:'on_completion',stage:'completed'}];
+  a.db.workOrders=[{id:'done-1',customerId:'cust-1',date:'2026-12-29',stage:'completed',laborPrice:250,lines:[]},{id:'open-1',customerId:'cust-1',date:'2026-12-29',stage:'in_progress',laborPrice:900,lines:[]}];
+  a.db.payments=[{id:'prior-1',customerId:'cust-1',date:'2026-12-29',amount:300,type:'collection',method:'cash'}];
+  a.db.returns=[{id:'return-1',customerId:'cust-1',date:'2026-12-29',amount:50}];
+  a.db.scrapBatteries=[];a.db.scrapDeposits=[{id:'deposit-1',customerId:'cust-1',date:'2026-12-29',amount:100,status:'pending'}];
+  a.db.cashAccounts=[{id:'bank-1',name:'Sentetik banka',kind:'bank',active:true},{id:'inactive-1',name:'Kapalı hesap',kind:'bank',active:false}];a.db.cashMovements=[];
+  return a;
+}
+
+test('cari listesi yalnız açık borç ve tahsilat yetkisi olan müşteriye hızlı tahsilat gösterir',()=>{
+  const a=customerCollectionFixture();a.db.customers.push({id:'settled-1',name:'Bakiyesi kapanmış cari',type:'individual'});a.db.sales.push({id:'settled-sale',customerId:'settled-1',date:'2026-12-29',price:100,catalogTotal:0});a.db.payments.push({id:'settled-payment',customerId:'settled-1',date:'2026-12-29',amount:100,type:'collection'});
+  const html=a.customersView();assert.equal([...html.matchAll(/data-action="customer-collect" data-id="cust-1"/g)].length,2);assert.doesNotMatch(html,/data-action="customer-collect" data-id="settled-1"/);
+  a.currentUser.role='service';assert.doesNotMatch(a.customersView(),/data-action="customer-collect"/);
+});
+
+test('hızlı tahsilat bakiyesi satış, hizmet, tamamlanan iş emri ve önceki hareketlerden alır; tahsilat ciroyu değiştirmez',()=>{
+  const a=customerCollectionFixture();assert.equal(a.balance('cust-1'),1300,'tamamlanmamış 900 TL iş emri cari bakiyeye eklenmez');
+  const original={sales:structuredClone(a.db.sales),services:structuredClone(a.db.services),workOrders:structuredClone(a.db.workOrders),returns:structuredClone(a.db.returns),inventory:structuredClone(a.db.inventoryMovements)};
+  const result=a.recordCustomerCollection({customerId:'cust-1',type:'collection',amount:'320.00',date:'2026-12-30',method:'transfer',accountId:'bank-1',note:'IS-20261229-001'});
+  assert.equal(result.payment.type,'collection');assert.equal(result.payment.method,'transfer');assert.equal(result.payment.amount,320);assert.equal(result.balance,980);
+  assert.equal(a.db.payments.length,2);assert.equal(a.db.cashMovements.length,1);assert.equal(a.db.cashMovements[0].direction,'in');assert.equal(a.db.cashMovements[0].amount,320);assert.equal(a.db.cashMovements[0].sourceId,result.payment.id);
+  assert.equal(JSON.stringify(a.db.sales),JSON.stringify(original.sales));assert.equal(JSON.stringify(a.db.services),JSON.stringify(original.services));assert.equal(JSON.stringify(a.db.workOrders),JSON.stringify(original.workOrders));assert.equal(JSON.stringify(a.db.returns),JSON.stringify(original.returns));assert.equal(JSON.stringify(a.db.inventoryMovements),JSON.stringify(original.inventory));
+});
+
+test('hızlı tahsilatta hesap seçilmezse yalnız cari hareketi yazılır; tam tahsilat sıfır bakiye bırakır',()=>{
+  const partial=customerCollectionFixture(),result=partial.recordCustomerCollection({customerId:'cust-1',type:'collection',amount:200,date:'2026-12-30',method:'card',accountId:''});
+  assert.equal(result.balance,1100);assert.equal(partial.db.payments.length,2);assert.equal(partial.db.cashMovements.length,0);assert.equal(partial.db.payments.at(-1).accountId,undefined);
+  const full=customerCollectionFixture(),paid=full.recordCustomerCollection({customerId:'cust-1',type:'collection',amount:1300,date:'2026-12-30',method:'cash',accountId:'bank-1'});
+  assert.equal(paid.balance,0);assert.equal(full.db.payments.length,2);assert.equal(full.db.cashMovements.length,1);
+});
+
+test('hızlı tahsilat sıfır, negatif, fazla, geçersiz yöntem/tarih, yanlış cari ve pasif hesapta değişiklik yapmaz',()=>{
+  const invalid=[
+    {customerId:'missing',type:'collection',amount:1,date:'2026-12-30',method:'cash'},
+    {customerId:'cust-1',type:'collection',amount:0,date:'2026-12-30',method:'cash'},
+    {customerId:'cust-1',type:'collection',amount:-1,date:'2026-12-30',method:'cash'},
+    {customerId:'cust-1',type:'collection',amount:0.001,date:'2026-12-30',method:'cash'},
+    {customerId:'cust-1',type:'collection',amount:1300.01,date:'2026-12-30',method:'cash'},
+    {customerId:'cust-1',type:'collection',amount:100,date:'2026-12-30',method:'',accountId:''},
+    {customerId:'cust-1',type:'collection',amount:100,date:'2026-02-30',method:'cash'},
+    {customerId:'cust-1',type:'refund',amount:100,date:'2026-12-30',method:'cash'},
+    {customerId:'cust-1',type:'collection',amount:100,date:'2026-12-30',method:'cash',accountId:'missing'},
+    {customerId:'cust-1',type:'collection',amount:100,date:'2026-12-30',method:'cash',accountId:'inactive-1'}
+  ];
+  for(const fields of invalid){const a=customerCollectionFixture();assert.throws(()=>a.recordCustomerCollection(fields));assert.equal(a.db.payments.length,1);assert.equal(a.db.cashMovements.length,0);}
+  const stale=customerCollectionFixture();stale.db.payments.push({id:'concurrent',customerId:'cust-1',date:'2026-12-30',amount:1299,type:'collection'});
+  assert.throws(()=>stale.recordCustomerCollection({customerId:'cust-1',type:'collection',amount:1300,date:'2026-12-30',method:'cash'}),/güncel açık borcu aşamaz/);assert.equal(stale.db.payments.length,2);assert.equal(stale.db.cashMovements.length,0);
+});
+
+test('tahsilat kaydetme yetkisi tekrar denetlenir ve çift gönderim tek ödeme üretir',()=>{
+  const denied=customerCollectionFixture();denied.currentUser.role='service';assert.throws(()=>denied.recordCustomerCollection({customerId:'cust-1',type:'collection',amount:100,date:'2026-12-30',method:'cash'}),/yetkiniz yok/);assert.equal(denied.db.payments.length,1);
+  const a=customerCollectionFixture();a.save();const form={dataset:{}};const fields={customerId:'cust-1',type:'collection',amount:100,date:'2026-12-30',method:'cash',accountId:'bank-1'};
+  const first=a.submitQuickCustomerCollection(form,fields),second=a.submitQuickCustomerCollection(form,fields),saved=a.getDb();
+  assert.equal(first.payment.amount,100);assert.equal(second,null);assert.equal(saved.payments.length,2);assert.equal(saved.cashMovements.length,1);
+  const retry={dataset:{}};assert.throws(()=>a.submitQuickCustomerCollection(retry,{...fields,amount:0}));assert.equal(retry.dataset.quickSubmitting,'false');
 });
 
 test('görünüm tercihi açık/koyu/sistem olarak kalıcı seçilir',()=>{
@@ -471,6 +621,111 @@ test('iade edilen satış garanti sorgusunda aktif sayılmaz', () => {
   a.db.returns.push({ saleId: 's', amount: 1000 }); assert.equal(a.warrantyIsActive(sale), false);
 });
 
+function warrantySetup(){
+  const a=app(),today=a.today(),yesterday=new Date(`${today}T00:00:00Z`);yesterday.setUTCDate(yesterday.getUTCDate()-1);const prior=yesterday.toISOString().slice(0,10),later=new Date(`${today}T00:00:00Z`);later.setUTCDate(later.getUTCDate()+365);const end=later.toISOString().slice(0,10);
+  a.db.models=[{id:'m',brand:'VARTA',code:'D24',name:'D24',warrantyMonths:24}];
+  a.db.items=[{id:'old',serial:'OLD-001',modelId:'m',status:'sold',costPrice:3200},{id:'replacement',serial:'NEW-001',modelId:'m',status:'stock',costPrice:2500},{id:'other',serial:'NEW-002',modelId:'m',status:'stock',costPrice:1800},{id:'old-2',serial:'OLD-002',modelId:'m',status:'sold',costPrice:3100}];
+  a.db.customers=[{id:'customer',name:'Sentetik Müşteri'}];a.db.vehicles=[{id:'vehicle',customerId:'customer',plate:'34ABC123',brand:'Test',model:'Car'}];a.db.suppliers=[{id:'supplier',name:'Sentetik Tedarikçi'}];
+  a.db.sales=[{id:'sale-old',itemId:'old',customerId:'customer',vehicleId:'vehicle',date:prior,invoiceNo:'TEST-FATURA-1',price:4200,warrantyStart:prior,warrantyEnd:end,weightedAverageCostSnapshot:2800},{id:'sale-old-2',itemId:'old-2',customerId:'customer',date:prior,invoiceNo:'TEST-FATURA-2',price:3100,warrantyStart:prior,warrantyEnd:end,weightedAverageCostSnapshot:2700}];
+  a.db.payments=[{id:'payment',saleId:'sale-old',customerId:'customer',date:prior,amount:1000,type:'collection',method:'card'}];a.db.cashMovements=[{id:'cash',direction:'in',amount:1000,sourceType:'payment',sourceId:'payment'}];return a;
+}
+function warrantyFields(a,overrides={}){return {itemId:'old',acceptedDate:a.today(),complaint:'Akü marşta zorlanıyor',voltage:'12.2',cca:'510',internalResistance:'4.6',chargingVoltage:'14.1',testNotes:'Sentetik test ölçümü',documentReference:'RAPOR-TEST-01',...overrides};}
+
+test('garanti başvurusu ilk satış, müşteri, araç, fatura ve başvuru tarihindeki kapsamı sabitler; finans hareketi yaratmaz',()=>{
+  const a=warrantySetup(),before={sales:structuredClone(a.db.sales),payments:structuredClone(a.db.payments),cash:structuredClone(a.db.cashMovements),balance:a.balance('customer'),stock:a.physicalStockGrossValue()};
+  const record=a.createWarrantyCase(warrantyFields(a));
+  assert.match(record.caseNumber,/^GAR-\d{8}-001$/);assert.equal(record.saleId,'sale-old');assert.equal(record.customerId,'customer');assert.equal(record.vehicleId,'vehicle');assert.equal(record.invoiceNoSnapshot,'TEST-FATURA-1');assert.equal(record.saleDateSnapshot,a.db.sales[0].date);assert.equal(record.scopeSnapshot.code,'in_warranty');assert.equal(record.measurements.voltage,'12.2');assert.equal(record.documentReference,'RAPOR-TEST-01');
+  assert.deepEqual(a.db.sales,before.sales);assert.deepEqual(a.db.payments,before.payments);assert.deepEqual(a.db.cashMovements,before.cash);assert.equal(a.balance('customer'),before.balance);assert.equal(a.physicalStockGrossValue(),before.stock);assert.equal(a.warrantyCaseFinancialSummary().postedCount,0);
+});
+
+test('garanti dışı veya stoksuz olmayan ürün gerekçeyle dosyalanır; kapsam otomatik ret vermez',()=>{
+  const a=warrantySetup(),today=a.today();a.db.sales[0].warrantyEnd='2000-01-01';
+  assert.throws(()=>a.createWarrantyCase(warrantyFields(a)),/inceleme gerekçesi/);
+  const expired=a.createWarrantyCase(warrantyFields(a,{scopeReason:'Tedarikçi ön incelemesi isteniyor'}));assert.equal(expired.status,'open');assert.equal(expired.scopeSnapshot.code,'expired');
+  assert.throws(()=>a.createWarrantyCase(warrantyFields(a,{itemId:'other',acceptedDate:'2999-01-01',scopeReason:'Test'})),/bugünden ileri/);
+  assert.throws(()=>a.createWarrantyCase(warrantyFields(a,{itemId:'other',voltage:'-1',scopeReason:'Test'})),/Voltaj/);
+  assert.throws(()=>a.createWarrantyCase(warrantyFields(a,{itemId:'other',scopeReason:'Test',customerId:'wrong'})),/Müşteri bulunamadı/);
+  assert.ok(today);
+});
+
+test('stokta olmayan seri harici başvuru olarak gerekçeyle kaydedilir; satış ve finans üretmez',()=>{
+  const a=warrantySetup(),before={sales:structuredClone(a.db.sales),payments:structuredClone(a.db.payments),cash:structuredClone(a.db.cashMovements)};
+  assert.throws(()=>a.createWarrantyCase({itemSerial:'EXT-001',acceptedDate:a.today(),complaint:'Harici inceleme'}),/inceleme gerekçesi/);
+  const record=a.createWarrantyCase({itemSerial:'EXT-001',modelSnapshot:'Dışarıdan getirilen ürün',acceptedDate:a.today(),complaint:'Harici inceleme',scopeReason:'Müşteri ürünü dışarıdan aldı; teknik inceleme talebi',customerId:'customer'});
+  assert.equal(record.itemId,'');assert.equal(record.itemSerialSnapshot,'EXT-001');assert.equal(record.scopeSnapshot.code,'external');assert.equal(record.customerId,'customer');
+  assert.throws(()=>a.createWarrantyCase({itemSerial:'ext-001',acceptedDate:a.today(),complaint:'İkinci dosya',scopeReason:'Tekrar'}),/açık bir garanti dosyası/);
+  assert.deepEqual(a.db.sales,before.sales);assert.deepEqual(a.db.payments,before.payments);assert.deepEqual(a.db.cashMovements,before.cash);
+});
+
+test('birbirinden farklı harici seri başvuruları birbirini kilitlemez',()=>{
+  const a=warrantySetup(),make=itemSerial=>a.createWarrantyCase({itemSerial,acceptedDate:a.today(),complaint:'Harici teknik inceleme',scopeReason:'Kapsam ayrıca doğrulanacak'});
+  const first=make('EXT-1001'),second=make('EXT-1002');
+  assert.equal(first.itemId,'');assert.equal(second.itemId,'');assert.notEqual(first.id,second.id);assert.equal(a.db.warrantyCases.length,2);
+  assert.throws(()=>make('ext-1001'),/açık bir garanti dosyası/);
+});
+
+test('aynı seri için eşzamanlı açık vaka engellenir; legacy open/closed kayıtları tanınır',()=>{
+  const a=warrantySetup();a.db.warrantyCases=[{id:'legacy-open',itemId:'old',date:'2026-12-01',status:'open',complaint:'Eski dosya'}];
+  assert.equal(a.warrantyCaseStatus(a.db.warrantyCases[0]),'open');assert.equal(a.warrantyCaseIsOpen(a.db.warrantyCases[0]),true);assert.throws(()=>a.createWarrantyCase(warrantyFields(a)),/açık bir garanti dosyası/);
+  a.db.warrantyCases[0].status='closed';assert.equal(a.warrantyCaseIsOpen(a.db.warrantyCases[0]),false);const next=a.createWarrantyCase(warrantyFields(a));assert.equal(a.db.warrantyCases.length,2);assert.notEqual(next.id,'legacy-open');
+  assert.throws(()=>a.transitionWarrantyCase('legacy-open','open',{actionDate:a.today(),reason:'Yeniden inceleme'}),/başka bir açık garanti dosyası/,'eski kapalı dosyanın açılması aynı seri için ikinci açık dosya oluşturmaz');
+  a.db.warrantyCases[0].status='cancelled';assert.equal(a.warrantyCaseIsOpen(a.db.warrantyCases[0]),false);
+});
+
+test('garanti aşamaları auditli ve sıralıdır; ikame seri bir kez ayrılır, teslimde satış stok ve maliyet raporundan çıkar ama gelir/cari/kasa değişmez',()=>{
+  const a=warrantySetup(),before={sales:structuredClone(a.db.sales),payments:structuredClone(a.db.payments),cash:structuredClone(a.db.cashMovements),balance:a.balance('customer'),physical:a.physicalStockGrossValue(),profit:a.netProfitReport()};
+  const record=a.createWarrantyCase(warrantyFields(a));const expected=record.updatedAt;
+  a.updateWarrantyCaseDetails(record.id,{complaint:'Kontrol edildi',voltage:'12.1',documentedCost:'150',supplierCoverageAmount:'120',financialEvidenceReference:'BELGE-TEST'},expected);
+  assert.equal(record.financialStatus,'documented_not_posted');assert.equal(a.warrantyCaseFinancialSummary().postedCount,0);assert.throws(()=>a.updateWarrantyCaseDetails(record.id,{complaint:'Gecikmiş form'},'stale-revision'),/başka bir kullanıcı/);
+  assert.throws(()=>a.transitionWarrantyCase(record.id,'closed',{actionDate:a.today(),reason:'Kapat'},record.updatedAt),/aşamasından/);
+  a.transitionWarrantyCase(record.id,'testing',{actionDate:a.today()},record.updatedAt);
+  assert.throws(()=>a.transitionWarrantyCase(record.id,'sent_to_supplier',{actionDate:a.today(),supplierId:'supplier',shippingMethod:'cargo'},record.updatedAt),/takip numarası/);
+  a.transitionWarrantyCase(record.id,'sent_to_supplier',{actionDate:a.today(),supplierId:'supplier',shippingMethod:'cargo',trackingNo:'KARGO-TEST-01'},record.updatedAt);
+  assert.equal(record.supplierNameSnapshot,'Sentetik Tedarikçi');a.transitionWarrantyCase(record.id,'waiting_supplier',{actionDate:a.today()},record.updatedAt);
+  a.transitionWarrantyCase(record.id,'approved',{actionDate:a.today(),resolution:'replace',replacementItemId:'replacement',reason:'Tedarikçi değişim onayı'},record.updatedAt);
+  assert.equal(a.itemSaleAvailable(a.db.items[1]),false);assert.equal(a.itemPhysicalStock(a.db.items[1]),true);
+  const second=a.createWarrantyCase(warrantyFields(a,{itemId:'old-2'}));a.transitionWarrantyCase(second.id,'testing',{actionDate:a.today()},second.updatedAt);
+  assert.throws(()=>a.transitionWarrantyCase(second.id,'approved',{actionDate:a.today(),resolution:'replace',replacementItemId:'replacement',reason:'İkinci dosya'},second.updatedAt),/başka bir dosyaya ayrılmış/);
+  assert.equal(second.status,'testing');assert.equal(second.replacementItemId,'');
+  a.transitionWarrantyCase(record.id,'returned',{actionDate:a.today(),oldItemDisposition:'supplier',returnNote:'Tedarikçiden geldi'},record.updatedAt);
+  a.transitionWarrantyCase(record.id,'delivered',{actionDate:a.today(),deliveredAt:a.today()},record.updatedAt);
+  assert.equal(a.itemSaleAvailable(a.db.items[1]),false);assert.equal(a.itemPhysicalStock(a.db.items[1]),false);assert.equal(a.physicalStockGrossValue(),before.physical-2500);
+  assert.throws(()=>a.recordSale(saleFields({itemId:'replacement'}),'m'),/garanti dosyası için ayrılmış/);
+  assert.deepEqual(a.db.sales,before.sales);assert.deepEqual(a.db.payments,before.payments);assert.deepEqual(a.db.cashMovements,before.cash);assert.equal(a.balance('customer'),before.balance);assert.deepEqual(a.netProfitReport(),before.profit);
+  a.transitionWarrantyCase(record.id,'closed',{actionDate:a.today(),reason:'Müşteriye teslim edildi'},record.updatedAt);assert.equal(record.history.length,8);assert.equal(record.status,'closed');
+  assert.throws(()=>a.transitionWarrantyCase(record.id,'open',{actionDate:a.today()},record.updatedAt),/Yeniden açma gerekçesi/);a.transitionWarrantyCase(record.id,'open',{actionDate:a.today(),reason:'Yeni belge geldi'},record.updatedAt);assert.equal(record.reopenReason,'Yeni belge geldi');
+});
+
+test('iptal gerekçesi ve yetki gerekir; iptal ikame rezervasyonunu serbest bırakır',()=>{
+  const a=warrantySetup(),record=a.createWarrantyCase(warrantyFields(a,{itemId:'other',scopeReason:'Stok ürünü özel inceleme'}));assert.equal(a.itemSaleAvailable(a.db.items[2]),false);
+  assert.throws(()=>a.transitionWarrantyCase(record.id,'cancelled',{actionDate:a.today()},record.updatedAt),/İptal gerekçesi/);
+  a.transitionWarrantyCase(record.id,'cancelled',{actionDate:a.today(),reason:'Yanlış seri başvurusu'},record.updatedAt);assert.equal(a.itemSaleAvailable(a.db.items[2]),true);
+  a.currentUser.role='viewer';a.currentUser.permissions={__manualPermissions:true,'warranty.view':true,'warranty.create':false,'warranty.edit':false};
+  assert.throws(()=>a.createWarrantyCase(warrantyFields(a,{itemId:'other',scopeReason:'Viewer test'})),/yetkiniz yok/);assert.throws(()=>a.transitionWarrantyCase(record.id,'open',{},record.updatedAt),/yetkiniz yok/);
+});
+
+test('onaylı dosyada ikame yeniden seçilebilir; kapalı dosyada eski seri yalnız kontrol onayıyla stoğa döner',()=>{
+  const a=warrantySetup();a.db.items.push({id:'third',serial:'NEW-003',modelId:'m',status:'stock',costPrice:1600});const record=a.createWarrantyCase(warrantyFields(a,{itemId:'other',scopeReason:'Stok ürününe inceleme'}));
+  a.transitionWarrantyCase(record.id,'testing',{actionDate:a.today()},record.updatedAt);
+  a.transitionWarrantyCase(record.id,'approved',{actionDate:a.today(),resolution:'replace',replacementItemId:'replacement',reason:'İlk karar'},record.updatedAt);
+  a.transitionWarrantyCase(record.id,'approved',{actionDate:a.today(),resolution:'replace',replacementItemId:'third',reason:'Tedarikçi seri değişimini onayladı'},record.updatedAt);
+  assert.equal(a.itemSaleAvailable(a.db.items.find(row=>row.id==='replacement')),true);assert.equal(a.itemSaleAvailable(a.db.items.find(row=>row.id==='third')),false);
+  assert.equal(a.db.warrantyCases[0].history.at(-1).from,'approved');assert.equal(a.db.warrantyCases[0].history.at(-1).to,'approved');
+  const inspected=a.createWarrantyCase(warrantyFields(a,{itemId:'replacement',scopeReason:'Yeni seri başvurusu'}));
+  a.transitionWarrantyCase(inspected.id,'testing',{actionDate:a.today()},inspected.updatedAt);
+  a.transitionWarrantyCase(inspected.id,'approved',{actionDate:a.today(),resolution:'repair',reason:'Ürün incelendi'},inspected.updatedAt);
+  a.transitionWarrantyCase(inspected.id,'returned',{actionDate:a.today(),returnedAt:a.today(),oldItemDisposition:'stock_after_inspection',reason:'Kontrol edildi'},inspected.updatedAt);
+  a.transitionWarrantyCase(inspected.id,'delivered',{actionDate:a.today(),deliveredAt:a.today()},inspected.updatedAt);
+  assert.equal(a.itemSaleAvailable(a.db.items.find(row=>row.id==='replacement')),false,'dosya kapanana kadar koruma sürer');
+  a.transitionWarrantyCase(inspected.id,'closed',{actionDate:a.today(),reason:'Kontrol tamamlandı'},inspected.updatedAt);
+  assert.equal(a.itemSaleAvailable(a.db.items.find(row=>row.id==='replacement')),true,'yalnız kontrol edilmiş ve stoğa iadesi seçilmiş seri serbest kalır');
+});
+
+test('garanti kuyruğu, arama ve eski kayıt görünümü mobil akışta açık aşamaları gösterir',()=>{
+  const a=warrantySetup();a.db.warrantyCases=[{id:'legacy',itemId:'old',date:a.today(),status:'open',complaint:'Marş yavaş',itemSerialSnapshot:'OLD-001'},{id:'legacy-done',itemId:'old-2',date:a.today(),status:'closed',complaint:'Eski ret'}];
+  const initial=a.warrantyView();assert.match(initial,/Garanti işlemleri/);assert.match(initial,/Seri numarası sorgula/);assert.match(initial,/Tedarikçide/);assert.equal(a.warrantyQueueRows().length,1);a.setWarrantyFilter('all');a.setWarrantySearch('Eski ret');assert.equal(a.warrantyQueueRows().length,1);assert.equal(a.warrantyQueueRows()[0].id,'legacy-done');assert.match(a.warrantyView(),/Eski ret/);
+});
+
 test('boş başlangıç önceki veriyi saklar ve geri yükler', () => {
   const a = app(); a.db.customers.push({ id: 'existing', name: 'Mevcut kayıt' });
   a.resetEmpty(); assert.equal(a.getDb().customers.length, 0); assert.equal(a.getDb().models.length, 0);
@@ -765,4 +1020,64 @@ test('görüntüleyici rolü parola yenileme kontrollerini ve klavye ile form g�
   a.currentUser.role='admin';let adminStopped=false;
   click({target:{closest:()=>({})},preventDefault:()=>{adminStopped=true;},stopImmediatePropagation:()=>{adminStopped=true;}});
   assert.equal(adminStopped,false,'yönetici auth kontrolleri normal çalışmalı');
+});
+
+function invoiceFundingFixture(payment='paid') {
+  const a=app();a.setRole('admin');const db=a.getDb(),today=a.today();
+  db.suppliers=[{id:'supplier-syn',name:'Tedarikçi · sentetik'}];db.models=[{id:'model-syn',brand:'Sentetik',name:'Model',code:'SYN'}];
+  db.customers=[{id:'customer-syn',name:'Müşteri · sentetik'}];
+  db.partnerAccounts=[{id:'partner-syn',name:'Personel · sentetik',openingBalance:8550}];
+  db.purchaseInvoices=[{id:'invoice-syn',supplierId:'supplier-syn',invoiceNo:'SYN-INVOICE-92327',date:today,payment,totals:{gross:9232700,discount:0,net:7693917,vat:1538783,total:9232700},lines:[{modelId:'model-syn',quantity:1,net:7693917,discountRate:0}],itemIds:[],priceDifferences:[]}];
+  db.items=payment==='credit'?[{id:'item-syn',serial:'SYN-INV-1',supplierId:'supplier-syn',purchaseInvoiceId:'invoice-syn',purchasePayment:'credit',costPrice:92327,status:'stock'}]:[];
+  db.sales=[{id:'sale-existing',customerId:'customer-syn',price:66000,catalogTotal:0}];
+  db.payments=['receipt-1','receipt-2','receipt-3'].map(id=>({id,customerId:'customer-syn',date:today,amount:20000,type:'collection',method:'transfer'}));
+  db.supplierPayments=[];db.purchaseInvoiceFunding=[];db.partnerExpenses=[];db.partnerPayments=[];db.cashAccounts=[{id:'bank-syn',name:'Banka · sentetik',kind:'Banka',openingBalance:200000,active:true}];db.cashMovements=[];
+  return {a,db,today};
+}
+
+test('karma alış kaynağı eşleştirmesi 60.000 TL mevcut tahsilatı yeniden yazmaz, 5.000 TL Detailing notunu bekletir ve 27.327 TL personel finansmanını cari borcuna ekler; rapor, CSV ve yazdırma toplamlarına eklemez',async()=>{
+  const {a,db,today}=invoiceFundingFixture('paid'),incomeBefore=JSON.stringify(a.financeIncomeTotals({from:today,to:today})),profitBefore=JSON.stringify(a.netProfitReport()),cashBefore=a.cashAccountBalance('bank-syn'),stockBefore=JSON.stringify(db.items),customerBefore=a.balance('customer-syn'),supplierBefore=a.supplierBalance('supplier-syn');
+  for(const id of ['receipt-1','receipt-2','receipt-3'])a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'customer_payment',paymentId:id,amount:'20000.00',date:today,verifiedSupplierSettlement:true,requestKey:`req-${id}`});
+  const department=a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'department_pending',department:'Detailing',sourceReference:'SYN-DETAILING-REF',amount:'5000.00',date:today,note:'Detailing iç bölüm payı · belge sınıflandırması bekliyor'}).row;
+  a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'personal_funding',partnerId:'partner-syn',sourceReference:'SYN-PERSONAL-27327',amount:'27327.00',date:today,verifiedSupplierSettlement:true});
+  const info=a.invoiceFundingSummary('invoice-syn');
+  assert.equal(info.sourceCents,9232700);assert.equal(info.remainingCents,0);assert.equal(info.pendingCents,500000);assert.equal(info.byType.customer_payment,6000000);assert.equal(info.byType.personal_funding,2732700);assert.equal(info.byType.department_pending,500000);
+  assert.equal(a.balance('customer-syn'),customerBefore);assert.equal(a.supplierBalance('supplier-syn'),supplierBefore);assert.equal(a.partnerBalance('partner-syn'),35877);assert.equal(db.payments.length,3);assert.equal(db.supplierPayments.length,0);assert.equal(db.partnerExpenses.length,0);assert.equal(db.partnerPayments.length,0);assert.equal(db.cashMovements.length,0);assert.equal(a.cashAccountBalance('bank-syn'),cashBefore);assert.equal(JSON.stringify(db.items),stockBefore);assert.equal(JSON.stringify(a.financeIncomeTotals({from:today,to:today})),incomeBefore);assert.equal(JSON.stringify(a.netProfitReport()),profitBefore);
+  assert.equal(department.classificationStatus,'pending');assert.equal(department.sourceReference,'SYN-DETAILING-REF');assert.match(department.note,/Detailing/);assert.match(a.purchaseInvoiceDetail('invoice-syn').fundingPanel.innerHTML,/SYN-DETAILING-REF/);assert.match(a.purchaseInvoiceDetail('invoice-syn').fundingPanel.innerHTML,/sınıflandırması bekliyor/i);assert.match(a.purchaseInvoiceDetail('invoice-syn').fundingPanel.innerHTML,/hareket yeniden oluşturulmaz/);
+  a.setReportPeriod(today,today);assert.equal(JSON.stringify(a.invoiceFundingReconciliation({from:today,to:today})),JSON.stringify({customerPayments:60000,supplierPayments:0,personalFunding:27327,departmentPending:5000,total:92327,pending:5000,count:5}));const report=a.reportsView();assert.match(report,/Kaynak eşleştirmeleri · bilgi amaçlı, ödeme\/gelir toplamına eklenmez/);assert.match(report,/Şirket içi bölüm payı · sınıflandırma bekliyor · toplam dışı/);a.exportReportCsv();const csv=await a.downloadBlobs.at(-1).text();assert.match(csv,/Kaynak eşleştirmeleri · bilgi amaçlı, ödeme\/gelir toplamına eklenmez/);a.printReportSummary();assert.match(a.printedReports.at(-1).body,/Personel şahsi finansmanı · kişi borcu, kasa çıkışı yok/);
+  const duplicate=a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'customer_payment',paymentId:'receipt-1',amount:'20000.00',date:today,requestKey:'req-receipt-1'});assert.equal(duplicate.duplicate,true);assert.throws(()=>a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'customer_payment',paymentId:'receipt-2',amount:'20000.00',date:today,requestKey:'req-receipt-1'}),/farklı bir kaynakla daha önce kullanılmış/);assert.equal(db.purchaseInvoiceFunding.length,5);assert.throws(()=>a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'department_pending',department:'Detailing',amount:'0.01',date:today}),/fatura toplamını aşamaz/);
+  a.setRole('viewer');assert.throws(()=>a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'department_pending',department:'Detailing',amount:'1.00',date:today}),/yetkisi gerekir/);
+});
+
+test('vadeli faturada belgeyle doğrulanmış tahsilat ve şahsi finansman borcu azaltır; belirsiz bölüm payı borca mahsup olmaz',()=>{
+  const {a,db,today}=invoiceFundingFixture('credit');assert.equal(a.supplierBalance('supplier-syn'),92327);const profitBefore=JSON.stringify(a.netProfitReport()),cashBefore=a.cashAccountBalance('bank-syn');
+  a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'customer_payment',paymentId:'receipt-1',amount:'20000.00',date:today,verifiedSupplierSettlement:true});
+  assert.throws(()=>a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'customer_payment',paymentId:'receipt-2',amount:'20000.00',date:today}),/fiili ödeme belgesi doğrulanmalı/);
+  a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'customer_payment',paymentId:'receipt-2',amount:'20000.00',date:today,verifiedSupplierSettlement:true});
+  a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'customer_payment',paymentId:'receipt-3',amount:'20000.00',date:today,verifiedSupplierSettlement:true});
+  a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'department_pending',department:'Detailing',amount:'5000.00',date:today});
+  a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'personal_funding',partnerId:'partner-syn',sourceReference:'SYN-CARD-27327',amount:'27327.00',date:today,verifiedSupplierSettlement:true});
+  assert.equal(db.supplierPayments.length,4);assert.equal(db.supplierPayments.reduce((sum,row)=>sum+row.amount,0),87327);assert.equal(a.supplierBalance('supplier-syn'),5000);assert.equal(a.supplierOpenDebts('supplier-syn').find(row=>row.invoiceId==='invoice-syn').amount,5000);assert.equal(a.partnerBalance('partner-syn'),35877);assert.equal(db.cashMovements.length,0);assert.equal(a.cashAccountBalance('bank-syn'),cashBefore);assert.equal(JSON.stringify(a.netProfitReport()),profitBefore);assert.equal(a.balance('customer-syn'),6000);
+  const original=db.purchaseInvoiceFunding.find(row=>row.sourceType==='personal_funding'),reversalCount=db.reversals.length;a.reversePurchaseInvoiceFunding(original.id,'Sentetik geri alma');assert.equal(a.partnerBalance('partner-syn'),8550);assert.equal(a.supplierBalance('supplier-syn'),32327);assert.equal(db.reversals.length,reversalCount);assert.throws(()=>a.reversePurchaseInvoiceFunding(original.id,'ikinci kez'),/bulunamadı/);
+});
+
+test('mevcut müşteri ve tedarikçi ödeme eşleşmesi kaynak hareketinin tarihini korur',()=>{
+  const {a,db,today}=invoiceFundingFixture('credit'),sourceDate='2026-12-20';db.payments[0].date=sourceDate;
+  assert.throws(()=>a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'customer_payment',paymentId:'receipt-1',amount:'20.00',date:today,verifiedSupplierSettlement:true}),/tahsilatının kayıtlı tarihi kullanılmalı/);
+  const customerRow=a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'customer_payment',paymentId:'receipt-1',amount:'20.00',date:sourceDate,verifiedSupplierSettlement:true}).row;assert.equal(customerRow.date,sourceDate);
+  db.supplierPayments.push({id:'supplier-date-syn',supplierId:'supplier-syn',date:sourceDate,amount:30,note:'Tarih fixture'});
+  assert.throws(()=>a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'supplier_payment',supplierPaymentId:'supplier-date-syn',amount:'10.00',date:today}),/tedarikçi ödemesinin kayıtlı tarihi kullanılmalı/);
+  const supplierRow=a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'supplier_payment',supplierPaymentId:'supplier-date-syn',amount:'10.00',date:sourceDate}).row;assert.equal(supplierRow.date,sourceDate);
+});
+
+test('mevcut tedarikçi ödemesi kısmi faturaya bağlanır ve ters kayıtta ödeme hareketi silinmez',()=>{
+  const {a,db,today}=invoiceFundingFixture('credit');db.purchaseInvoices[0].totals.total=1000000;db.items[0].costPrice=10000;db.supplierPayments=[{id:'supplier-payment-syn',supplierId:'supplier-syn',date:today,amount:4000,note:'Önceden kaydedilmiş havale',invoiceAllocations:[{invoiceId:'invoice-syn',amount:1000}]}];assert.equal(a.supplierBalance('supplier-syn'),6000);assert.equal(a.invoiceFundingSummary('invoice-syn').sourceCents,100000);
+  const linked=a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'supplier_payment',supplierPaymentId:'supplier-payment-syn',amount:'2500.00',date:today});assert.equal(linked.row.linkedSupplierPaymentId,'supplier-payment-syn');assert.equal(db.supplierPayments.length,1);assert.equal(db.supplierPayments[0].amount,4000);assert.equal(db.cashMovements.length,0);assert.equal(a.invoiceFundingSummary('invoice-syn').sourceCents,350000);assert.equal(a.supplierBalance('supplier-syn'),6000);assert.equal(a.supplierOpenDebts('supplier-syn')[0].amount,6000);
+  assert.throws(()=>a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'supplier_payment',supplierPaymentId:'supplier-payment-syn',amount:'1500.01',date:today}),/kalan tutarını aşamaz/);a.reversePurchaseInvoiceFunding(linked.row.id,'Eşleştirme hatalıydı');assert.equal(db.supplierPayments.length,1);assert.deepEqual(db.supplierPayments[0].invoiceAllocations,[{invoiceId:'invoice-syn',amount:1000}]);assert.equal(a.invoiceFundingSummary('invoice-syn').sourceCents,100000);assert.equal(a.supplierBalance('supplier-syn'),6000);
+});
+
+test('kaynak kimliği, partner, tutar, ters kayıt ve yedek tutarlılığı denetlenir',()=>{
+  const {a,db,today}=invoiceFundingFixture('paid');assert.throws(()=>a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'customer_payment',paymentId:'missing',amount:'1.00',date:today}),/tahsilat kaydı/);assert.throws(()=>a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'personal_funding',partnerId:'missing',amount:'1.00',date:today,verifiedSupplierSettlement:true}),/şahsi ödeme carisini seçin/);assert.throws(()=>a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'department_pending',department:'Detailing',amount:'1.001',date:today}),/kuruş hassasiyetinde/);
+  const first=a.recordPurchaseInvoiceFunding({invoiceId:'invoice-syn',sourceType:'personal_funding',partnerId:'partner-syn',amount:'100.00',date:today,verifiedSupplierSettlement:true}).row;db.partnerPayments.push({id:'later-repayment',partnerId:'partner-syn',date:today,amount:20});assert.throws(()=>a.reversePurchaseInvoiceFunding(first.id,'Geri al'),/geri ödemeleri uzlaştırın/);
+  const backup=structuredClone(db);backup.expenseCategories=[];backup.assetCategories=[];const row=backup.purchaseInvoiceFunding[0];row.sourceType='customer_payment';row.linkedPaymentId='missing-payment';assert.throws(()=>a.validateBackupCandidate(backup),/bulunmayan müşteri tahsilatına bağlı/);
 });

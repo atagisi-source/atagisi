@@ -17,6 +17,7 @@ const files = [
   'src/cloud-sync.js',
   'src/invoice-core.js',
   'src/invoice-funding-core.js',
+  'src/partner-repayment-core.js',
   'src/recovery-intent.js',
   'src/scan-payload.js',
   'src/pwa-register.js',

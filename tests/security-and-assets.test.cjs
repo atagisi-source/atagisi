@@ -123,6 +123,36 @@ test('karma fatura kaynak modülü web/PWA/iOS asset listelerinde ve forward-onl
   assert.doesNotMatch(migration, /\b(delete from|truncate|drop table)\b/i);
 });
 
+test('partner geri ödeme planı web/PWA/iOS/server assetlerinde bulunur ve staging rehearsal sentetik transaction içinde geri alınır', () => {
+  const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const worker = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+  const mobile = fs.readFileSync(path.join(root, 'scripts/build-mobile-assets.mjs'), 'utf8');
+  const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  const frame = fs.readFileSync(path.join(root, 'preview/app-frame.html'), 'utf8');
+  const migration = fs.readFileSync(path.join(root, 'supabase/migrations/202612310005_partner_repayment_plans.sql'), 'utf8');
+  const rehearsal = fs.readFileSync(path.join(root, 'supabase/staging/20261231_v109_upgrade_rollback.sql'), 'utf8');
+  assert.match(index, /src\/partner-repayment-core\.js\?v=1/);
+  assert.match(worker, /\/src\/partner-repayment-core\.js\?v=1/);
+  assert.match(mobile, /'src\/partner-repayment-core\.js'/);
+  assert.match(server, /'\/src\/partner-repayment-core\.js'/);
+  assert.match(frame, /src\/partner-repayment-core\.js\?v=1/);
+  assert.match(index, /src\/app\.js\?v=109/);
+  assert.match(worker, /\/src\/app\.js\?v=109/);
+  assert.match(worker, /rehber-oto-shell-v96/);
+  assert.match(migration, /rehber_validate_partner_repayment_plan_invariants/);
+  assert.match(migration, /repaymentPlanId/);
+  assert.match(migration, /planAllocations/);
+  assert.match(migration, /cashMovements/);
+  assert.match(migration, /existing personal funding/);
+  assert.match(rehearsal, /syn-v109-plan/);
+  assert.match(rehearsal, /2732700/);
+  assert.match(rehearsal, /546540/);
+  assert.match(rehearsal, /V109.*over-allocation|over-allocation.*V109/i);
+  assert.equal((rehearsal.match(/^BEGIN;$/gmi) || []).length, 1);
+  assert.equal((rehearsal.match(/^ROLLBACK;$/gmi) || []).length, 1);
+  assert.equal((rehearsal.match(/^COMMIT;$/gmi) || []).length, 0);
+});
+
 test('OCR sunucusu dosya boyutu ve süre sınırlarını uygular; ham hata ayrıntısını döndürmez', () => {
   const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
   assert.match(server, /readBoundedBody\(req, maxBytes\)/);
@@ -201,15 +231,15 @@ test('parola yenileme isteği süresiz yüklenmez ve belirsiz sonucu güvenle a�
   assert.match(cloud, /Bir dakika bekleyin, sonra yeni parolanızla giriş yapın/);
   assert.match(cloud, /finish\.textContent='Giriş ekranına dön'/);
   assert.match(index, /src\/cloud-sync\.js\?v=26/);
-  assert.match(worker, /rehber-oto-shell-v94/);
+  assert.match(worker, /rehber-oto-shell-v96/);
   assert.match(worker, /\/src\/invoice-core\.js\?v=5/);
   assert.match(index, /src\/invoice-core\.js\?v=5/);
   assert.match(worker, /\/src\/cloud-sync\.js\?v=26/);
   assert.match(index, /src\/cloud-sync\.js\?v=26/);
   assert.match(index, /src\/supabase-client\.bundle\.js\?v=4/);
   assert.match(worker, /\/src\/supabase-client\.bundle\.js\?v=4/);
-  assert.match(index, /src\/app\.js\?v=107/);
-  assert.match(worker, /\/src\/app\.js\?v=107/);
+  assert.match(index, /src\/app\.js\?v=109/);
+  assert.match(worker, /\/src\/app\.js\?v=109/);
   assert.match(cloud, /code==='same_password'/);
   assert.match(cloud, /mevcut parolanızla aynı\. Farklı bir parola seçin/);
   assert.match(cloud, /Parolalar eşleşmiyor\. İki alanı aynı girin/);
@@ -287,7 +317,7 @@ test('şirket kartı ileri migration kasa rol sınırını ve ödeme invariantla
   assert.match(migration,/Taksit ödemeleri kalan taksit tutarını aşamaz/);
   assert.match(migration,/revoke all on function public\.rehber_validate_company_card_invariants\(\) from public,anon,authenticated/);
   assert.match(staging,/yalıtılmış staging ortamı/);assert.match(staging,/Üretim migrationı uygulamayın/);assert.match(staging,/128\.181,35/);assert.match(staging,/beş taksit/);assert.match(staging,/ters kayıt/);
-  assert.match(index,/src\/app\.js\?v=107/);assert.match(worker,/rehber-oto-shell-v94/);
+  assert.match(index,/src\/app\.js\?v=109/);assert.match(worker,/rehber-oto-shell-v96/);
 });
 
 test('yerel mobil önizleme yalnız sentetik kayıt ve yerel dosyalar kullanır', { skip: !fs.existsSync(path.join(root, 'preview/mobile-preview.html')) }, () => {
@@ -443,4 +473,17 @@ test('masaüstü ve mobil gezinti ile boş tablo düzenleri responsive kalır', 
   const acceptance = app.slice(acceptanceStart, acceptanceEnd);
   assert.match(acceptance, /appointment\.status='Kabul edildi'/);
   assert.doesNotMatch(acceptance, /linkArrivedAppointmentCustomer|appointmentWhatsAppChoices/);
+});
+
+
+test('V108 şirket kartı migrationı bilinmeyen vadeyi kabul eder; tarih ve toplam korumalarını sürdürür',()=>{
+  const migration=fs.readFileSync(path.join(root,'supabase/migrations/202612310004_company_card_optional_due_dates.sql'),'utf8');
+  const app=fs.readFileSync(path.join(root,'src/app.js'),'utf8');
+  assert.match(migration,/BEGIN;[\s\S]*REVOKE ALL ON FUNCTION public\.rehber_validate_company_card_invariants\(\) FROM public,anon,authenticated;[\s\S]*COMMIT;/i);
+  assert.match(migration,/nullif\(v_charge->>'firstDueDate',''\) is not null/);
+  assert.match(migration,/nullif\(v_installment->>'dueDate',''\) is not null/);
+  assert.match(migration,/pg_input_is_valid\(v_installment->>'dueDate','date'\)/);
+  assert.match(migration,/v_sum<>v_total/);
+  assert.match(app,/Vade bilgisi bekleniyor/);
+  assert.match(app,/dueUnknown\.addEventListener\('change',syncDue\)/);
 });

@@ -45,6 +45,7 @@ const publicFiles = new Set([
   '/src/cloud-sync.js',
   '/src/invoice-core.js',
   '/src/invoice-funding-core.js',
+  '/src/partner-repayment-core.js',
   '/src/pwa-register.js',
   '/src/recovery-intent.js',
   '/src/scan-payload.js',

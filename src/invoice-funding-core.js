@@ -137,6 +137,17 @@
     if (row.sourceType === 'personal_funding') {
       const laterRepayment = (state.partnerPayments || []).some(payment => payment.partnerId === row.partnerId && String(payment.date || '') >= String(row.date || ''));
       if (laterRepayment) throw new Error('Bu tarihten sonra kişi geri ödemesi var; kişisel finansmanı ters almadan önce geri ödemeleri uzlaştırın.');
+      const account = (state.partnerAccounts || []).find(item => item.id === row.partnerId);
+      const plans = account?.repaymentPlans || [];
+      const activePlan = plans.find(plan => plan.fundingId === row.id && plan.status !== 'reversed');
+      if (activePlan && (state.partnerPayments || []).some(payment => payment.repaymentPlanId === activePlan.id && payment.status !== 'reversed')) {
+        throw new Error('Bu finansmana bağlı fiilî plan geri ödemesi var; finansmanı ters almadan önce ödemeleri uzlaştırın.');
+      }
+      if (activePlan) {
+        activePlan.status = 'reversed';
+        activePlan.reversalReason = reason;
+        activePlan.reversedAt = options.at || new Date().toISOString();
+      }
     }
     if (row.sourceType === 'supplier_payment' && row.linkedSupplierPaymentId) {
       const payment = (state.supplierPayments || []).find(item => item.id === row.linkedSupplierPaymentId);

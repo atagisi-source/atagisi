@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'rehber-oto-shell-';
-const CACHE_NAME = 'rehber-oto-shell-v94';
+const CACHE_NAME = 'rehber-oto-shell-v96';
 const SHELL_FILES = [
   '/',
   '/index.html',
@@ -12,11 +12,12 @@ const SHELL_FILES = [
   '/src/api-base.js?v=1',
   '/src/invoice-core.js?v=5',
   '/src/invoice-funding-core.js?v=1',
+  '/src/partner-repayment-core.js?v=1',
   '/src/supplier-ledger.js?v=2',
   '/src/supabase-client.bundle.js?v=4',
   '/src/barcode-camera.bundle.js?v=3',
   '/src/varta-catalog.js?v=1',
-  '/src/app.js?v=107',
+  '/src/app.js?v=109',
   '/src/scan-payload.js?v=1',
   '/src/recovery-intent.js?v=1',
   '/src/cloud-sync.js?v=26',

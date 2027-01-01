@@ -1987,3 +1987,52 @@ body.auth-gate-open { overflow: hidden; }
   .department-ledger-row .panel-header > strong { text-align:right; }
   .department-ledger-row .toolbar { flex-wrap:wrap; }
 }
+
+/* V131 dark-theme fixes for portal modals and older nested controls. */
+:root[data-theme-effective="dark"] .partner-expense-line,
+:root[data-theme-effective="dark"] .permission-grid,
+:root[data-theme-effective="dark"] .employee-permission-details {
+  color:var(--ink); background:var(--theme-raised); border-color:var(--line);
+}
+:root[data-theme-effective="dark"] .partner-expense-line label,
+:root[data-theme-effective="dark"] .partner-expense-line strong,
+:root[data-theme-effective="dark"] .employee-permission-details summary { color:var(--ink); }
+:root[data-theme-effective="dark"] .permission-grid-head {
+  color:var(--ink); background:var(--theme-raised); border-color:var(--line);
+}
+:root[data-theme-effective="dark"] .permission-row { color:var(--ink); border-color:var(--line); }
+:root[data-theme-effective="dark"] .permission-row:hover { background:var(--theme-hover); }
+:root[data-theme-effective="dark"] .permission-row strong { color:var(--ink); }
+:root[data-theme-effective="dark"] .permission-check input {
+  accent-color:var(--theme-focus); opacity:1;
+}
+:root[data-theme-effective="dark"] .permission-check input:disabled { opacity:.72; }
+:root[data-theme-effective="dark"] .permission-check input:focus-visible {
+  outline:2px solid var(--theme-focus); outline-offset:3px;
+}
+:root[data-theme-effective="dark"] #app .workspace-tabs button.active,
+:root[data-theme-effective="dark"] #app .workspace-tabs button[aria-selected="true"] {
+  color:#071b2a; background:var(--blue); border-color:var(--blue);
+}
+:root[data-theme-effective="dark"] #app .workspace-tabs button.active:hover,
+:root[data-theme-effective="dark"] #app .workspace-tabs button[aria-selected="true"]:hover {
+  color:#071b2a; background:#a0dcff; border-color:#a0dcff;
+}
+:root[data-theme-effective="dark"] #app .workspace-tabs button:focus-visible {
+  outline:3px solid var(--theme-focus); outline-offset:2px;
+}
+:root[data-theme-effective="dark"] #app .empty strong { color:var(--ink); }
+:root[data-theme-effective="dark"] #app .inventory-plan-settings summary { color:var(--theme-focus); }
+:root[data-theme-effective="dark"] #app .inventory-plan-supplier-prices small { color:var(--muted); }
+:root[data-theme-effective="dark"] #app .global-search-icon,
+:root[data-theme-effective="dark"] #app .dashboard-attention-arrow { color:var(--theme-focus); }
+:root[data-theme-effective="dark"] .modal .btn.danger,
+:root[data-theme-effective="dark"] .modal .btn.outline.danger {
+  color:var(--red); background:var(--theme-danger-bg); border-color:#925057;
+}
+:root[data-theme-effective="dark"] .modal .btn.danger:hover,
+:root[data-theme-effective="dark"] .modal .btn.outline.danger:hover,
+:root[data-theme-effective="dark"] .modal .btn.danger:focus-visible,
+:root[data-theme-effective="dark"] .modal .btn.outline.danger:focus-visible {
+  color:#ffe5e3; background:#542a31; border-color:#c46c73;
+}

@@ -101,7 +101,10 @@ test('V117 UI, read projection and migration enforce opt-in attribution without 
   const app = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
   const migration = fs.readFileSync(path.join(root, 'supabase/migrations/202701010008_staff_attribution_performance.sql'), 'utf8');
   assert.match(app, /staff\.attribution\.manage/);
-  assert.match(app, /dashboard-employee-performance/);
+  assert.match(app, /report-section-panel/);
+  assert.match(app, /\[data-report-section-tab\]/);assert.match(app, /data-report-section-tab=\"\$\{id\}\"/);assert.match(app, /ArrowLeft.*ArrowRight/);
+  assert.match(app, /employeePerformanceMarkup\(range\)/);
+  assert.match(app, /if\(!canOpenReportSection\(activeReportSection\)\)activeReportSection='finance'/);
   assert.match(app, /soldByStaffId/);
   assert.match(app, /warrantyCasesSold/);
   assert.match(app, /data-action=\"global-scan\"/);
@@ -136,8 +139,8 @@ test('V117 core assets are included in web, service worker, local server and iOS
     assert.ok(mobile.includes(`'src/${asset}'`));
     assert.ok(server.includes(`'/src/${asset}'`));
   }
-  assert.match(index, /src\/app\.js\?v=119/);
-  assert.match(worker, /rehber-oto-shell-v119/);
+  assert.match(index, /src\/app\.js\?v=120/);
+  assert.match(worker, /rehber-oto-shell-v120/);
   assert.match(styles, /dashboard-performance/);
   assert.match(styles, /\.dashboard-overview > :not\(\.mobile-home-panel\):not\(\.dashboard-attention\):not\(\.dashboard-performance\)/);
 });

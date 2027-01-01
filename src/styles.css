@@ -1923,3 +1923,25 @@ body.auth-gate-open { overflow: hidden; }
   .attribution-details .form-grid { grid-template-columns: minmax(0, 1fr); }
   .attribution-details select[multiple] { min-height: 96px; }
 }
+
+/* Report views use one scrollable, permission-aware tab strip, like stock. */
+.report-section-tabs { display: flex; align-items: stretch; gap: 7px; min-width: 0; margin: 0 0 12px; padding: 7px; overflow-x: auto; overscroll-behavior-x: contain; border: 1px solid var(--line); border-radius: 13px; background: var(--paper); scrollbar-width: thin; }
+.report-section-tabs > [role="tab"] { flex: 0 0 auto; min-width: 44px; min-height: 44px; padding: 9px 13px; white-space: nowrap; }
+.report-section-tabs > [role="tab"]:focus-visible { outline: 3px solid color-mix(in srgb, var(--blue) 45%, transparent); outline-offset: 2px; }
+#report-section-panel { min-width: 0; }
+.global-search-scan { display: flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 7px; width: auto; min-width: 116px; min-height: 44px; margin: 1px; padding: 0 11px; border-left: 1px solid var(--line); border-radius: 9px; color: #075b91; background: #eaf4fc; font-size: .76rem; font-weight: 800; line-height: 1; }
+.global-search-scan-icon { font-size: 1.22rem; }
+.global-search-scan-label-short { display: none; }
+.global-search-scan:hover, .global-search-scan:focus-visible { color: #064b77; background: #d9edfb; outline: 3px solid #2086c34d; outline-offset: 1px; }
+:root[data-theme-effective="dark"] #app .global-search-scan { color: #d6f1ff; background: #1e4e68; border-left-color: #49677d; }
+:root[data-theme-effective="dark"] #app .global-search-scan:hover, :root[data-theme-effective="dark"] #app .global-search-scan:focus-visible { color: #fff; background: #286886; }
+@media (max-width: 620px) {
+  .report-section-tabs { margin-right: -2px; margin-left: -2px; padding: 5px; }
+  .report-section-tabs > [role="tab"] { min-height: 44px; padding: 8px 11px; font-size: .76rem; }
+  .global-search-scan { min-width: 66px; padding-right: 9px; padding-left: 9px; }
+  .global-search-scan-label-long { display: none; }
+  .global-search-scan-label-short { display: inline; }
+}
+@media (max-width: 360px) {
+  .global-search-scan { min-width: 56px; gap: 4px; padding-right: 6px; padding-left: 6px; font-size: .7rem; }
+}

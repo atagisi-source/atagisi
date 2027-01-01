@@ -805,6 +805,7 @@
       return Array.isArray(rows) ? rows[0] : rows;
     },
     updateProfile: (userId, displayName, phone) => staffRpc('update_rehber_employee_profile', { p_user_id: userId, p_display_name: displayName, p_phone: phone }),
+    updateOwnDisplayName: displayName => staffRpc('update_rehber_own_display_name', { p_display_name: displayName }),
     updateRole: (userId, role) => staffRpc('update_rehber_employee_role', { p_user_id: userId, p_role: role }),
     updatePermissions: (userId, permissions) => staffRpc('update_rehber_employee_permissions', { p_user_id: userId, p_permissions: permissions }),
     updateInvitePermissions: (inviteId, permissions) => staffRpc('update_rehber_invite_permissions', { p_invite_id: inviteId, p_permissions: permissions }),

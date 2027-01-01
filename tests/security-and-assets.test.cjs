@@ -26,6 +26,29 @@ test('toplu kayıt sıfırlama arayüzü ve eski bulut yolu kaldırılır; yedek
   assert.doesNotMatch(migration, /\b(delete from|truncate|drop table)\b/i);
 });
 
+test('yönetici yalnız kendi görünen adını güvenli RPC ile değiştirebilir', () => {
+  const app = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
+  const cloud = fs.readFileSync(path.join(root, 'src/cloud-sync.js'), 'utf8');
+  const migration = fs.readFileSync(path.join(root, 'supabase/migrations/202701010010_admin_self_display_name.sql'), 'utf8');
+  assert.match(app, /person\.employee_role==='admin'[\s\S]*?String\(person\.user_id\)===String\(currentUser\.id\)[\s\S]*?data-staff-self-profile/);
+  assert.match(app, /data-staff-self-profile[\s\S]*?Yalnızca personel listesinde görünen adınız değişir/);
+  assert.match(app, /api\.updateOwnDisplayName\(displayName\)/);
+  assert.match(cloud, /updateOwnDisplayName: displayName => staffRpc\('update_rehber_own_display_name', \{ p_display_name: displayName \}\)/);
+  const body = migration.match(/CREATE FUNCTION public\.update_rehber_own_display_name\(p_display_name text\)[\s\S]*?\n\$\$;/)?.[0] || '';
+  assert.ok(body, 'self-name RPC should exist');
+  assert.match(body, /SECURITY DEFINER/);
+  assert.match(body, /SET search_path = ''/);
+  assert.match(body, /auth\.uid\(\)/);
+  assert.match(body, /v_role IS DISTINCT FROM 'admin'::public\.member_role/);
+  assert.match(body, /WHERE m\.organization_id = v_org_id\s+AND m\.user_id = v_user_id\s+AND m\.role = 'admin'::public\.member_role/);
+  assert.match(body, /SET display_name = pg_catalog\.btrim\(p_display_name\)/);
+  assert.doesNotMatch(body, /p_user_id|p_phone|SET\s+(?:email|phone|role|permissions)\s*=/i);
+  assert.match(migration, /REVOKE ALL ON FUNCTION public\.update_rehber_own_display_name\(text\) FROM PUBLIC, anon/);
+  assert.match(migration, /GRANT EXECUTE ON FUNCTION public\.update_rehber_own_display_name\(text\) TO authenticated/);
+  assert.equal((migration.match(/^BEGIN;$/gmi) || []).length, 1);
+  assert.equal((migration.match(/^COMMIT;$/gmi) || []).length, 1);
+});
+
 test('OCR erişimi geçerli oturum, kuruluş üyeliği ve izinle sınırlandırılır', async () => {
   const calls = [];
   const authorize = createOcrAuthorizer({
@@ -109,7 +132,7 @@ test('supplier-ledger web/PWA/iPhone/static-server asset listeleri uyumlu', () =
 
 test('şirket hesap devir çekirdeği web/PWA/iOS ve sunucu giriş listelerinde sürümlü eşlenir', () => {
   const index=fs.readFileSync(path.join(root,'index.html'),'utf8'),worker=fs.readFileSync(path.join(root,'sw.js'),'utf8'),mobile=fs.readFileSync(path.join(root,'scripts/build-mobile-assets.mjs'),'utf8'),server=fs.readFileSync(path.join(root,'server.js'),'utf8');
-  assert.match(index,/src\/cash-transfer-core\.js\?v=1/);assert.match(worker,/\/src\/cash-transfer-core\.js\?v=1/);assert.match(mobile,/'src\/cash-transfer-core\.js'/);assert.match(server,/'\/src\/cash-transfer-core\.js'/);assert.match(index,/src\/app\.js\?v=126/);assert.match(worker,/rehber-oto-shell-v126/);assert.match(index,/src\/cash-ledger-core\.js\?v=1/);assert.match(worker,/\/src\/cash-ledger-core\.js\?v=1/);assert.match(mobile,/'src\/cash-ledger-core\.js'/);assert.match(server,/'\/src\/cash-ledger-core\.js'/);assert.match(worker,/src\/app\.js\?v=126/);
+  assert.match(index,/src\/cash-transfer-core\.js\?v=1/);assert.match(worker,/\/src\/cash-transfer-core\.js\?v=1/);assert.match(mobile,/'src\/cash-transfer-core\.js'/);assert.match(server,/'\/src\/cash-transfer-core\.js'/);assert.match(index,/src\/app\.js\?v=127/);assert.match(worker,/rehber-oto-shell-v127/);assert.match(index,/src\/cash-ledger-core\.js\?v=1/);assert.match(worker,/\/src\/cash-ledger-core\.js\?v=1/);assert.match(mobile,/'src\/cash-ledger-core\.js'/);assert.match(server,/'\/src\/cash-ledger-core\.js'/);assert.match(worker,/src\/app\.js\?v=127/);
 });
 
 test('mobil üst çubukta bulut hesap düğmesi gizlenir, masaüstü hesabı ve ayarlardaki bağlantı korunur', () => {
@@ -173,9 +196,9 @@ test('partner geri ödeme planı web/PWA/iOS/server assetlerinde bulunur ve stag
   assert.match(mobile, /'src\/partner-repayment-core\.js'/);
   assert.match(server, /'\/src\/partner-repayment-core\.js'/);
   assert.match(frame, /src\/partner-repayment-core\.js\?v=1/);
-  assert.match(index, /src\/app\.js\?v=126/);
-  assert.match(worker, /\/src\/app\.js\?v=126/);
-  assert.match(worker, /rehber-oto-shell-v126/);
+  assert.match(index, /src\/app\.js\?v=127/);
+  assert.match(worker, /\/src\/app\.js\?v=127/);
+  assert.match(worker, /rehber-oto-shell-v127/);
   assert.match(migration, /rehber_validate_partner_repayment_plan_invariants/);
   assert.match(migration, /repaymentPlanId/);
   assert.match(migration, /planAllocations/);
@@ -267,16 +290,16 @@ test('parola yenileme isteği süresiz yüklenmez ve belirsiz sonucu güvenle a�
   assert.match(cloud, /Parola değişikliği tamamlanmış olabilir/);
   assert.match(cloud, /Bir dakika bekleyin, sonra yeni parolanızla giriş yapın/);
   assert.match(cloud, /finish\.textContent='Giriş ekranına dön'/);
-  assert.match(index, /src\/cloud-sync\.js\?v=26/);
-  assert.match(worker, /rehber-oto-shell-v126/);
+  assert.match(index, /src\/cloud-sync\.js\?v=27/);
+  assert.match(worker, /rehber-oto-shell-v127/);
   assert.match(worker, /\/src\/invoice-core\.js\?v=5/);
   assert.match(index, /src\/invoice-core\.js\?v=5/);
-  assert.match(worker, /\/src\/cloud-sync\.js\?v=26/);
-  assert.match(index, /src\/cloud-sync\.js\?v=26/);
+  assert.match(worker, /\/src\/cloud-sync\.js\?v=27/);
+  assert.match(index, /src\/cloud-sync\.js\?v=27/);
   assert.match(index, /src\/supabase-client\.bundle\.js\?v=4/);
   assert.match(worker, /\/src\/supabase-client\.bundle\.js\?v=4/);
-  assert.match(index, /src\/app\.js\?v=126/);
-  assert.match(worker, /\/src\/app\.js\?v=126/);
+  assert.match(index, /src\/app\.js\?v=127/);
+  assert.match(worker, /\/src\/app\.js\?v=127/);
   assert.match(cloud, /code==='same_password'/);
   assert.match(cloud, /mevcut parolanızla aynı\. Farklı bir parola seçin/);
   assert.match(cloud, /Parolalar eşleşmiyor\. İki alanı aynı girin/);
@@ -354,7 +377,7 @@ test('şirket kartı ileri migration kasa rol sınırını ve ödeme invariantla
   assert.match(migration,/Taksit ödemeleri kalan taksit tutarını aşamaz/);
   assert.match(migration,/revoke all on function public\.rehber_validate_company_card_invariants\(\) from public,anon,authenticated/);
   assert.match(staging,/yalıtılmış staging ortamı/);assert.match(staging,/Üretim migrationı uygulamayın/);assert.match(staging,/128\.181,35/);assert.match(staging,/beş taksit/);assert.match(staging,/ters kayıt/);
-  assert.match(index,/src\/app\.js\?v=126/);assert.match(worker,/rehber-oto-shell-v126/);
+  assert.match(index,/src\/app\.js\?v=127/);assert.match(worker,/rehber-oto-shell-v127/);
 });
 
 test('yerel mobil önizleme yalnız sentetik kayıt ve yerel dosyalar kullanır', { skip: !fs.existsSync(path.join(root, 'preview/mobile-preview.html')) }, () => {
@@ -410,10 +433,10 @@ test('koyu tema eski izin, iş türü ve katalog yüzeylerini de sistem tercihiy
   assert.match(app, /dataset\.themeEffective = effectiveAppearance\(\)/);
   assert.match(app, /systemColorScheme\.addEventListener\('change', syncSystemAppearance\)/);
   assert.match(index, /styles\.css\?v=20270101-v126-1/);
-  assert.match(index, /src\/app\.js\?v=126/);
-  assert.match(worker, /rehber-oto-shell-v126/);
+  assert.match(index, /src\/app\.js\?v=127/);
+  assert.match(worker, /rehber-oto-shell-v127/);
   assert.match(worker, /\/src\/styles\.css\?v=20270101-v126-1/);
-  assert.match(worker, /\/src\/app\.js\?v=126/);
+  assert.match(worker, /\/src\/app\.js\?v=127/);
   assert.match(styles, /@media \(max-width: 760px\)[\s\S]*?\.topbar-session-account\.is-active\s*\{\s*display:\s*none;\s*\}/);
   assert.match(styles, /@media \(hover: none\) and \(pointer: coarse\)\s*\{\s*\.topbar-session-account\.is-active\s*\{\s*display:\s*none;\s*\}/);
   assert.match(styles, /\.topbar-session-account\s*\{\s*display:\s*inline-flex/);

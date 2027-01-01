@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
+const RehberPerformanceCore = require('../src/performance-core.js');
+const RehberAttributionCore = require('../src/attribution-core.js');
 
 function app() {
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
@@ -14,6 +16,8 @@ function app() {
     window: { isSecureContext: true, dispatchEvent: () => {}, addEventListener: () => {}, print: () => {} },
     CustomEvent: class CustomEvent { constructor(type, options) { this.type = type; this.detail = options?.detail; } },
     InvoiceCore: require('../src/invoice-core.js'),
+    RehberPerformanceCore,
+    RehberAttributionCore,
     localStorage: { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, String(value)) },
     confirm: () => true, prompt: () => '', structuredClone, Intl, Date, Math, Number, String, Array, Object, JSON
   };

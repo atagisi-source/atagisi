@@ -397,50 +397,6 @@
     if (localStorage.getItem(key) !== value) throw new Error('Yerel yedek doğrulanamadı. Bulut kayıtları açılmadı.');
   }
 
-  async function resetWorkspace() {
-    if (!state.client || !state.session || !state.active || state.blocked || state.revision === null) {
-      throw new Error('Bulut eşitlemesi hazır değil. Kayıtları değiştirmedim; bulut durumunu yenileyip tekrar deneyin.');
-    }
-    const latest = await readWorkspace();
-    if (latest.member_role !== 'admin') throw new Error('Bulut kayıtlarını yalnızca yönetici sıfırlayabilir.');
-    if (latest.revision !== state.revision) throw new Error('Bulut sürümü değişmiş. Hiçbir kayıt silinmedi; bulutu yenileyip tekrar kontrol edin.');
-    if (!window.confirm('Rehber Oto bulutundaki ve bu cihazdaki tüm işletme kayıtları sıfırlanacak: stok modelleri, seri numaraları, faturalar, tedarikçiler, cariler, müşteriler, satışlar, araçlar, hizmetler, iş emirleri, hurda ve finans hareketleri. Personel hesabı ve kuruluş üyeliği korunur. İşlemden önce bulut ve cihaz yedeği saklanacak. Devam edilsin mi?')) return false;
-
-    clearTimeout(state.timer);
-    const remoteBackupKey = `${cloudBackupPrefix}remote-before-empty-reset.${new Date().toISOString().replace(/[:.]/g, '-')}`;
-    const remoteBackup = JSON.stringify(latest.state);
-    localStorage.setItem(remoteBackupKey, remoteBackup);
-    if (localStorage.getItem(remoteBackupKey) !== remoteBackup) throw new Error('Bulut yedeği doğrulanamadı; sıfırlama yapılmadı.');
-    backupLocal();
-
-    const blank = app.emptyState();
-    state.active = false;
-    state.blocked = true;
-    status('syncing', { organization: latest.organization_name || 'Rehber Oto Teknoloji', message: 'Bulut kayıtları yedeklendi; boş başlangıç kaydediliyor…' });
-    const { data, error } = await state.client.rpc('save_rehber_workspace_state', {
-      p_expected_revision: latest.revision,
-      p_state: blank
-    });
-    if (error) {
-      state.blocked = false;
-      status('conflict', { organization: latest.organization_name || 'Rehber Oto Teknoloji', message: `Bulut sıfırlanamadı; kayıtlar korunuyor: ${error.message}` });
-      throw error;
-    }
-
-    const newRevision = Number(data);
-    const verified = await readWorkspace();
-    const normalized = app.normalizeState(verified.state);
-    if (verified.revision !== newRevision || stableValue(normalized) !== stableValue(blank)) {
-      status('conflict', { organization: latest.organization_name || 'Rehber Oto Teknoloji', message: 'Buluta yazım sonrası doğrulama tamamlanamadı. Yedekler korundu; bulut durumunu yenileyin.' });
-      throw new Error('Bulut sıfırlama sonucu doğrulanamadı. Yedekler korundu.');
-    }
-
-    app.replaceState(normalized);
-    activateRemote({ ...verified, state: normalized, revision: newRevision });
-    status('connected', { organization: verified.organization_name || 'Rehber Oto Teknoloji', message: 'Bulut ve bu cihaz boş başlangıca alındı. Personel hesabı korundu.' });
-    return true;
-  }
-
   function clearLocalCloudBackups() {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const key = localStorage.key(i);
@@ -468,7 +424,7 @@
     state.active = false;
     state.blocked = true;
     if (row.member_role === 'service') clearLocalCloudBackups();
-    app.setCloudUser({ email: state.session?.user?.email, role: row.member_role, permissions: row.member_permissions });
+    app.setCloudUser({ userId: state.session?.user?.id, email: state.session?.user?.email, role: row.member_role, permissions: row.member_permissions });
     try {
       app.replaceState(row.state);
       rememberSyncedSnapshot(app.snapshot());
@@ -519,7 +475,7 @@
     localStorage.removeItem(syncedSnapshotKey);
     clearInterval(state.poll);
     clearLocalCloudBackups();
-    app.setCloudUser({ email: state.session?.user?.email, role: 'viewer' });
+    app.setCloudUser({ userId: state.session?.user?.id, email: state.session?.user?.email, role: 'viewer' });
     app.clearState();
     status('unavailable', { message: 'Bu hesap artık kuruluşta yetkili değil. Bu oturumdaki bulut kayıtları temizlendi; yöneticiyle görüşün.' });
     if (location.protocol !== 'file:') openLogin('Bu hesap kuruluşta yetkili değil. Yetkili personel hesabıyla giriş yapın.', true);
@@ -687,7 +643,7 @@
       const row = await readWorkspace();
       if (applyRoleChange(row)) return;
       state.row = row;
-      app.setCloudUser({ email: state.session?.user?.email, role: row.member_role, permissions: row.member_permissions });
+      app.setCloudUser({ userId: state.session?.user?.id, email: state.session?.user?.email, role: row.member_role, permissions: row.member_permissions });
       if (state.revision === null) {
         if (row.revision > 0) {
           const sameAsLatest = stableValue(app.snapshot()) === stableValue(app.normalizeState(row.state));
@@ -749,11 +705,11 @@
       clearInterval(state.poll);
       if (cloudDataMustStayLocked) {
         clearLocalCloudBackups();
-        app.setCloudUser({ role: 'viewer', email: 'Bulut oturumu kapalı' });
+        app.setCloudUser({ userId: '', role: 'viewer', email: 'Bulut oturumu kapalı' });
         app.clearState();
         status('signed-out', { message: 'Bulut oturumu kapatıldı. Kayıtlara yeniden erişmek için yetkili hesabınızla giriş yapın.' });
       } else {
-        app.setCloudUser({ role: 'admin', email: 'Yerel yönetici' });
+        app.setCloudUser({ userId: '', role: 'admin', email: 'Yerel yönetici' });
         status(state.client ? 'signed-out' : 'unavailable');
       }
       if (state.client && location.protocol !== 'file:') openLogin('İşletme kayıtlarına erişmek için giriş yapın.', true);
@@ -765,7 +721,7 @@
     state.active = false;
     state.revision = null;
     state.blocked = false;
-    app.setCloudUser({ email: session.user.email, role: 'viewer' });
+    app.setCloudUser({ userId: session.user.id, email: session.user.email, role: 'viewer' });
     status('checking');
     try { await acceptPendingInvite(session); }
     catch (error) {
@@ -843,6 +799,7 @@
     ready: () => Boolean(state.session?.user && state.row?.member_role === 'admin'),
     listEmployees: async () => staffRpc('list_rehber_employees'),
     listAppointmentStaff: async () => staffRpc('list_rehber_appointment_staff'),
+    listAttributionStaff: async () => staffRpc('list_rehber_attribution_staff'),
     createInvite: async (displayName, email, phone, permissions) => {
       const rows = await staffRpc('create_rehber_employee_invite', { p_display_name: displayName, p_email: email, p_phone: phone, p_role: 'custom', p_permissions: permissions });
       return Array.isArray(rows) ? rows[0] : rows;
@@ -856,7 +813,7 @@
   };
 
   document.addEventListener('click', event => {
-    const button = event.target.closest('[data-action="cloud-account"], [data-action="cloud-signout"], [data-action="cloud-refresh"], [data-action="cloud-activate-invite"], [data-action="cloud-reset"]');
+    const button = event.target.closest('[data-action="cloud-account"], [data-action="cloud-signout"], [data-action="cloud-refresh"], [data-action="cloud-activate-invite"]');
     if (!button) return;
     if (button.dataset.action === 'cloud-account') {
       if (!state.client) {
@@ -873,16 +830,6 @@
       openLogin();
     } else if (button.dataset.action === 'cloud-refresh') refreshWorkspace(true);
     else if (button.dataset.action === 'cloud-activate-invite') openInviteActivation();
-    else if (button.dataset.action === 'cloud-reset') {
-      const label = button.textContent;
-      button.disabled = true;
-      button.textContent = 'Sıfırlanıyor…';
-      resetWorkspace().catch(error => {
-        status('conflict', { message: `Bulut sıfırlanamadı: ${error?.message || 'Bilinmeyen hata.'}` });
-      }).finally(() => {
-        if (button.isConnected) { button.disabled = false; button.textContent = label; }
-      });
-    }
     else if (button.dataset.action === 'cloud-signout') signOutSafely();
   });
 

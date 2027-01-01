@@ -46,7 +46,101 @@
     const rowTotal = rows.reduce((sum, row) => sum + roundCents(row.amountCents), 0);
     const sourceCents = rowTotal + legacy;
     const byType = Object.fromEntries(['customer_payment', 'department_pending', 'personal_funding', 'supplier_payment'].map(type => [type, rows.filter(row => row.sourceType === type).reduce((sum, row) => sum + roundCents(row.amountCents), 0)]));
-    return { invoice, rows, totalCents, sourceCents, legacyCents: legacy, rowCents: rowTotal, remainingCents: Math.max(0, totalCents - sourceCents), overCents: Math.max(0, sourceCents - totalCents), pendingCents: rows.filter(row => row.classificationStatus === 'pending').reduce((sum, row) => sum + roundCents(row.amountCents), 0), byType };
+    const departmentPendingCents = rows.filter(row => row.sourceType === 'department_pending' && !row.departmentClosure?.reference).reduce((sum, row) => sum + roundCents(row.amountCents), 0);
+    const departmentClosedCents = rows.filter(row => row.sourceType === 'department_pending' && Boolean(row.departmentClosure?.reference)).reduce((sum, row) => sum + roundCents(row.amountCents), 0);
+    const batchUnallocatedCents = batchesFor(state, invoiceId).filter(batch => batch.status === 'active').reduce((sum, batch) => sum + batch.unallocatedCents, 0);
+    return { invoice, rows, totalCents, sourceCents, legacyCents: legacy, rowCents: rowTotal, remainingCents: Math.max(0, totalCents - sourceCents), overCents: Math.max(0, sourceCents - totalCents), pendingCents: departmentPendingCents, departmentClosedCents, batchUnallocatedCents, byType };
+  }
+
+  function batchesFor(state, invoiceId = '') {
+    const groups = new Map();
+    for (const row of state.purchaseInvoiceFunding || []) if (row.batchId && (!invoiceId || row.invoiceId === invoiceId)) {
+      const group = groups.get(row.batchId) || []; group.push(row); groups.set(row.batchId, group);
+    }
+    return [...groups.entries()].map(([id, rows]) => {
+      const first = rows[0], activeRows = rows.filter(row => row.status !== 'reversed'), totalCents = roundCents(first.batchTotalCents);
+      const allocatedCents = rows.reduce((sum, row) => sum + roundCents(row.amountCents), 0);
+      return { id, reference: first.batchReference, requestKey: first.batchRequestKey, date: first.batchDate, totalCents, allocatedCents,
+        unallocatedCents: Math.max(0, totalCents - allocatedCents), status: activeRows.length ? 'active' : 'reversed', rows };
+    });
+  }
+
+  function validateBatches(state) {
+    const ids = new Set(), requests = new Set(), references = new Set();
+    for (const batch of batchesFor(state)) {
+      const first = batch.rows[0], count = Number(first.batchCount), indexes = new Set(batch.rows.map(row => Number(row.batchIndex)));
+      const ref = String(batch.reference || '').trim().toLocaleLowerCase('tr-TR'), request = String(batch.requestKey || '').trim();
+      if (!batch.id || ids.has(batch.id) || !ref || references.has(ref) || !request || requests.has(request) || !validDate(batch.date) || !Number.isSafeInteger(batch.totalCents) || batch.totalCents <= 0 || batch.rows.length !== count || indexes.size !== count || [...indexes].some(index => !Number.isInteger(index) || index < 0 || index >= count) || batch.allocatedCents <= 0 || batch.allocatedCents > batch.totalCents) throw new Error('Toplu kaynak dağıtımı kimliği, referansı veya kuruş mutabakatı geçersiz.');
+      if (batch.rows.some(row => row.batchReference !== batch.reference || row.batchRequestKey !== request || row.batchDate !== batch.date || Number(row.batchTotalCents) !== batch.totalCents || Number(row.batchCount) !== count || row.status !== first.status)) throw new Error('Toplu kaynak satırları aynı işlemle tutarlı değil.');
+      if (first.batchFingerprint && batch.rows.some(row => row.batchFingerprint !== first.batchFingerprint)) throw new Error('Toplu kaynak işlem parmak izi satırlar arasında değişmiş.');
+      for (const row of batch.rows) {
+        if (row.departmentClosure && (row.sourceType !== 'department_pending' || !String(row.departmentClosure.reference || '').trim() || !validDate(row.departmentClosure.date) || !row.departmentClosure.actor)) throw new Error('İç bölüm kapatma kanıtı geçersiz.');
+      }
+      ids.add(batch.id); requests.add(request); references.add(ref);
+    }
+    return state;
+  }
+
+  function replaceState(target, candidate) { for (const key of Object.keys(target)) delete target[key]; Object.assign(target, candidate); }
+
+  function addBatch(state, fields, options = {}) {
+    const invoiceId = String(fields.invoiceId || ''), reference = String(fields.reference || '').trim().slice(0, 100), requestKey = String(fields.requestKey || '').trim();
+    const date = String(fields.date || ''), totalCents = cents(fields.totalAmount, 'Tek işlem toplamı'), allocations = Array.isArray(fields.allocations) ? fields.allocations : [];
+    if (!invoiceId || !(state.purchaseInvoices || []).some(row => row.id === invoiceId)) throw new Error('Toplu işlem için alış faturası seçin.');
+    if (!validDate(date) || !reference || !requestKey || allocations.length < 1 || allocations.length > 24) throw new Error('Toplu işlem tarihi, referansı ve 1–24 kaynak satırı gerekli.');
+    const fingerprintData = allocations.map(row => ({ sourceType: String(row.sourceType || ''), amountCents: cents(row.amount, 'Kaynak payı'), paymentId: String(row.paymentId || ''), supplierPaymentId: String(row.supplierPaymentId || ''), partnerId: String(row.partnerId || ''), department: String(row.department || '').trim(), sourceReference: String(row.sourceReference || '').trim(), verifiedSupplierSettlement: row.verifiedSupplierSettlement === true }));
+    const fingerprint = JSON.stringify({ invoiceId, date, reference, totalCents, allocations: fingerprintData });
+    const prior = batchesFor(state).find(batch => batch.requestKey === requestKey || String(batch.reference).toLocaleLowerCase('tr-TR') === reference.toLocaleLowerCase('tr-TR'));
+    if (prior) {
+      if (prior.status === 'active' && prior.requestKey === requestKey && prior.rows[0].batchFingerprint === fingerprint) return { batch: prior, duplicate: true };
+      throw new Error('Bu toplu işlem referansı veya anahtarı daha önce kullanılmış.');
+    }
+    const allocatedCents = fingerprintData.reduce((sum, row) => sum + row.amountCents, 0);
+    if (allocatedCents > totalCents) throw new Error('Kaynak payları tek işlem toplamını aşamaz.');
+    const seenSources = new Set();
+    for (const row of fingerprintData) {
+      if (!['customer_payment', 'department_pending', 'personal_funding', 'supplier_payment'].includes(row.sourceType)) throw new Error('Desteklenmeyen toplu kaynak türü.');
+      const sourceId = row.sourceType === 'customer_payment' ? row.paymentId : row.sourceType === 'supplier_payment' ? row.supplierPaymentId : row.sourceType === 'personal_funding' ? `${row.partnerId}:${row.sourceReference}` : row.department;
+      const key = `${row.sourceType}:${sourceId}`;
+      if (!sourceId || seenSources.has(key)) throw new Error('Aynı kaynak aynı toplu işlemde iki kez seçilemez.');
+      seenSources.add(key);
+    }
+    const candidate = structuredClone(state), batchId = String(options.id || `funding_batch_${Date.now()}`), at = options.at || new Date().toISOString(), rowIds = [];
+    fingerprintData.forEach((allocation, index) => {
+      const source = allocations[index], payment = allocation.sourceType === 'customer_payment' ? (candidate.payments || []).find(item => item.id === allocation.paymentId) : allocation.sourceType === 'supplier_payment' ? (candidate.supplierPayments || []).find(item => item.id === allocation.supplierPaymentId) : null;
+      const sourceDate = payment && validDate(payment.date) ? payment.date : date;
+      const result = add(candidate, { invoiceId, sourceType: allocation.sourceType, amount: allocation.amountCents / 100, date: sourceDate,
+        note: source.note || `${reference} · toplu kaynak dağıtımı`, sourceReference: allocation.sourceReference || reference, paymentId: allocation.paymentId,
+        supplierPaymentId: allocation.supplierPaymentId, partnerId: allocation.partnerId, department: allocation.department,
+        verifiedSupplierSettlement: allocation.verifiedSupplierSettlement, requestKey: `${requestKey}:${index + 1}` },
+      { id: options.makeId?.('funding', index + 1) || `${batchId}_funding_${index + 1}`, paymentId: options.makeId?.('supplier_payment', index + 1) || `${batchId}_supplier_${index + 1}`, actor: options.actor, at });
+      if (result.duplicate) throw new Error('Toplu işlem kaynak satırı daha önce ayrı kaydedilmiş; otomatik birleştirmedim.');
+      const row = result.row; row.batchId = batchId; row.batchReference = reference; row.batchRequestKey = requestKey; row.batchDate = date;
+      row.batchTotalCents = totalCents; row.batchAllocatedCents = allocatedCents; row.batchCount = allocations.length; row.batchIndex = index; row.batchFingerprint = fingerprint;
+      rowIds.push(row.id);
+    });
+    validateBatches(candidate); replaceState(state, candidate);
+    return { batch: batchesFor(state).find(row => row.id === batchId), rowIds, duplicate: false };
+  }
+
+  function reverseBatch(state, batchId, reason, options = {}) {
+    const batch = batchesFor(state).find(row => row.id === String(batchId || '') && row.status === 'active');
+    if (!batch) throw new Error('Aktif toplu kaynak işlemi bulunamadı.');
+    const why = String(reason || '').trim(); if (!why) throw new Error('Toplu işlem ters kaydı için gerekçe gerekli.');
+    const candidate = structuredClone(state);
+    for (const item of batch.rows) reverse(candidate, item.id, { reason: why }, { id: options.reversalId?.(item) || `reversal_${item.id}`, actor: options.actor, at: options.at });
+    validateBatches(candidate); replaceState(state, candidate);
+    return batchesFor(state).find(row => row.id === batch.id);
+  }
+
+  function confirmDepartment(state, batchId, fundingId, fields = {}) {
+    const batch = batchesFor(state).find(row => row.id === String(batchId || '') && row.status === 'active');
+    const row = batch?.rows.find(item => item.id === String(fundingId || ''));
+    const reference = String(fields.reference || '').trim().slice(0, 100), date = String(fields.date || '');
+    if (!row || row.sourceType !== 'department_pending' || row.status === 'reversed' || row.departmentClosure?.reference) throw new Error('Açık iç bölüm payı bulunamadı veya daha önce kapatılmış.');
+    if (!reference || !validDate(date)) throw new Error('Kapanış belge referansı ve gerçek tarih gerekli.');
+    row.departmentClosure = { reference, date, actor: String(fields.actor || ''), at: fields.at || new Date().toISOString() };
+    validateBatches(state); return row;
   }
 
   function add(state, fields, options = {}) {
@@ -170,5 +264,5 @@
     return Math.round((state.purchaseInvoiceFunding || []).filter(row => row.sourceType === 'personal_funding' && row.partnerId === partnerId && row.status !== 'reversed').reduce((sum, row) => sum + roundCents(row.amountCents), 0)) / 100;
   }
 
-  return { cents, validDate, summary, add, reverse, partnerFundingTotal };
+  return { cents, validDate, summary, add, reverse, addBatch, reverseBatch, confirmDepartment, batchesFor, validateBatches, partnerFundingTotal };
 });

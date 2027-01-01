@@ -10,6 +10,22 @@ const recoveryIntent = require('../src/recovery-intent.js');
 const root = path.join(__dirname, '..');
 const response = (ok, value) => ({ ok, json: async () => value });
 
+test('toplu kayıt sıfırlama arayüzü ve eski bulut yolu kaldırılır; yedek geri yükleme kalır', () => {
+  const app = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
+  const cloud = fs.readFileSync(path.join(root, 'src/cloud-sync.js'), 'utf8');
+  const migration = fs.readFileSync(path.join(root, 'supabase/migrations/202701010009_disable_bulk_workspace_reset.sql'), 'utf8');
+  assert.doesNotMatch(app, /data-action="(?:cloud-reset|reset-empty|restore-reset)"/);
+  assert.doesNotMatch(app, /function resetEmpty|function restoreReset|RESET_BACKUP|reset-empty|restore-reset/);
+  assert.match(app, /data-action="export"/);
+  assert.match(app, /data-action="import"/);
+  assert.match(app, /function importBackupData/);
+  assert.doesNotMatch(cloud, /resetWorkspace|data-action="cloud-reset"|dataset\.action === 'cloud-reset'/);
+  assert.match(migration, /CREATE TRIGGER trg_rehber_prevent_bulk_workspace_reset/);
+  assert.match(migration, /BEFORE UPDATE OF state ON public\.rehber_workspace_state/);
+  assert.match(migration, /Toplu kayıt sıfırlama kapalıdır\. Kayıtlar korunmuştur\./);
+  assert.doesNotMatch(migration, /\b(delete from|truncate|drop table)\b/i);
+});
+
 test('OCR erişimi geçerli oturum, kuruluş üyeliği ve izinle sınırlandırılır', async () => {
   const calls = [];
   const authorize = createOcrAuthorizer({
@@ -91,6 +107,27 @@ test('supplier-ledger web/PWA/iPhone/static-server asset listeleri uyumlu', () =
   }
 });
 
+test('şirket hesap devir çekirdeği web/PWA/iOS ve sunucu giriş listelerinde sürümlü eşlenir', () => {
+  const index=fs.readFileSync(path.join(root,'index.html'),'utf8'),worker=fs.readFileSync(path.join(root,'sw.js'),'utf8'),mobile=fs.readFileSync(path.join(root,'scripts/build-mobile-assets.mjs'),'utf8'),server=fs.readFileSync(path.join(root,'server.js'),'utf8');
+  assert.match(index,/src\/cash-transfer-core\.js\?v=1/);assert.match(worker,/\/src\/cash-transfer-core\.js\?v=1/);assert.match(mobile,/'src\/cash-transfer-core\.js'/);assert.match(server,/'\/src\/cash-transfer-core\.js'/);assert.match(index,/src\/app\.js\?v=119/);assert.match(worker,/rehber-oto-shell-v119/);assert.match(index,/src\/cash-ledger-core\.js\?v=1/);assert.match(worker,/\/src\/cash-ledger-core\.js\?v=1/);assert.match(mobile,/'src\/cash-ledger-core\.js'/);assert.match(server,/'\/src\/cash-ledger-core\.js'/);assert.match(worker,/src\/app\.js\?v=119/);
+});
+
+test('mobil üst çubukta bulut hesap düğmesi gizlenir, masaüstü hesabı ve ayarlardaki bağlantı korunur', () => {
+  const styles=fs.readFileSync(path.join(root,'src/styles.css'),'utf8'),app=fs.readFileSync(path.join(root,'src/app.js'),'utf8');
+  assert.match(styles,/@media \(max-width: 760px\), \(hover: none\) and \(pointer: coarse\)\s*\{\s*#app \.topbar-session \.topbar-session-account\.is-active\s*\{\s*display: none !important;/);
+  assert.match(styles,/@media \(max-width: 620px\)[\s\S]*?\.topbar-session\s*\{[\s\S]*?grid-column: 2;[\s\S]*?grid-row: 1;/);
+  assert.match(app,/class="topbar-session-account is-active"[^>]*data-action="cloud-account"/);
+  assert.match(app,/Supabase bulut bağlantısı[\s\S]*?data-action="cloud-account"/);
+});
+
+test('V114 izin ve veri bütünlüğü migrationı devir çiftini ve iç bölüm teyidini korur', () => {
+  const migration=fs.readFileSync(path.join(root,'supabase/migrations/202612310006_internal_funding_and_cash_transfers.sql'),'utf8');
+  assert.match(migration,/rehber_collection_operation_allowed/);assert.match(migration,/departmentClosure/);assert.match(migration,/cash_transfer_reversal/);assert.match(migration,/rehber_validate_internal_funding_and_cash_transfers/);assert.match(migration,/cash','undo/);assert.match(migration,/BEFORE INSERT OR UPDATE OF state/);assert.match(migration,/COMMIT;/);
+  assert.match(migration,/transferSide'='source' and p_new_row->>'direction'='out' and nullif\(p_new_row->>'toAccountId',''\) is not null/);
+  assert.match(migration,/transferSide'='destination' and p_new_row->>'direction'='in' and nullif\(p_new_row->>'fromAccountId',''\) is not null/);
+  assert.match(migration,/a\.value->>'id'=case when p_new_row->>'transferSide'='source' then p_new_row->>'toAccountId' else p_new_row->>'fromAccountId' end/);
+});
+
 test('karma fatura kaynak modülü web/PWA/iOS asset listelerinde ve forward-only server migrationında yer alır', () => {
   const index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const worker = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
@@ -136,9 +173,9 @@ test('partner geri ödeme planı web/PWA/iOS/server assetlerinde bulunur ve stag
   assert.match(mobile, /'src\/partner-repayment-core\.js'/);
   assert.match(server, /'\/src\/partner-repayment-core\.js'/);
   assert.match(frame, /src\/partner-repayment-core\.js\?v=1/);
-  assert.match(index, /src\/app\.js\?v=113/);
-  assert.match(worker, /\/src\/app\.js\?v=113/);
-  assert.match(worker, /rehber-oto-shell-v100/);
+  assert.match(index, /src\/app\.js\?v=119/);
+  assert.match(worker, /\/src\/app\.js\?v=119/);
+  assert.match(worker, /rehber-oto-shell-v119/);
   assert.match(migration, /rehber_validate_partner_repayment_plan_invariants/);
   assert.match(migration, /repaymentPlanId/);
   assert.match(migration, /planAllocations/);
@@ -231,21 +268,21 @@ test('parola yenileme isteği süresiz yüklenmez ve belirsiz sonucu güvenle a�
   assert.match(cloud, /Bir dakika bekleyin, sonra yeni parolanızla giriş yapın/);
   assert.match(cloud, /finish\.textContent='Giriş ekranına dön'/);
   assert.match(index, /src\/cloud-sync\.js\?v=26/);
-  assert.match(worker, /rehber-oto-shell-v100/);
+  assert.match(worker, /rehber-oto-shell-v119/);
   assert.match(worker, /\/src\/invoice-core\.js\?v=5/);
   assert.match(index, /src\/invoice-core\.js\?v=5/);
   assert.match(worker, /\/src\/cloud-sync\.js\?v=26/);
   assert.match(index, /src\/cloud-sync\.js\?v=26/);
   assert.match(index, /src\/supabase-client\.bundle\.js\?v=4/);
   assert.match(worker, /\/src\/supabase-client\.bundle\.js\?v=4/);
-  assert.match(index, /src\/app\.js\?v=113/);
-  assert.match(worker, /\/src\/app\.js\?v=113/);
+  assert.match(index, /src\/app\.js\?v=119/);
+  assert.match(worker, /\/src\/app\.js\?v=119/);
   assert.match(cloud, /code==='same_password'/);
   assert.match(cloud, /mevcut parolanızla aynı\. Farklı bir parola seçin/);
   assert.match(cloud, /Parolalar eşleşmiyor\. İki alanı aynı girin/);
   assert.match(cloud, /aria-invalid/);
-  assert.match(index, /styles\.css\?v=20261231-mobile-account-2/);
-  assert.match(worker, /\/src\/styles\.css\?v=20261231-mobile-account-2/);
+  assert.match(index, /styles\.css\?v=20270101-v119-1/);
+  assert.match(worker, /\/src\/styles\.css\?v=20270101-v119-1/);
   assert.match(styles, /\.workorder-expense-choices\s*\{[^}]*overflow:\s*auto/);
   assert.match(app, /data-action="workorder-expense-link"/);
   assert.match(app, /workorder-expense-link':'cash'/);
@@ -253,7 +290,7 @@ test('parola yenileme isteği süresiz yüklenmez ve belirsiz sonucu güvenle a�
   assert.match(app, /function showWorkOrder\(id\)[\s\S]*?\$\('#workorder-undo',root\)/);
   assert.match(app, /\.\.\.\(current\?\.workOrderId\?\{workOrderId:current\.workOrderId\}:\{\}\)/);
   assert.match(styles, /@media \(min-width: 761px\) and \(max-width: 980px\)/);
-  assert.match(styles, /\.topbar-session\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) auto auto/s);
+  assert.match(styles, /@media \(max-width: 620px\)[\s\S]*?\.topbar-session\s*\{[^}]*grid-column: 2;[^}]*grid-row: 1;[^}]*display: flex;/);
   assert.match(cloud, /recoverySubmit\.addEventListener\('pointerup',activateRecoverySubmit\)/);
   assert.match(cloud, /recoverySubmit\.addEventListener\('click',activateRecoverySubmit\)/);
   assert.match(cloud, /if\(!recoverySubmitGate\.begin\(\)\)return/);
@@ -317,7 +354,7 @@ test('şirket kartı ileri migration kasa rol sınırını ve ödeme invariantla
   assert.match(migration,/Taksit ödemeleri kalan taksit tutarını aşamaz/);
   assert.match(migration,/revoke all on function public\.rehber_validate_company_card_invariants\(\) from public,anon,authenticated/);
   assert.match(staging,/yalıtılmış staging ortamı/);assert.match(staging,/Üretim migrationı uygulamayın/);assert.match(staging,/128\.181,35/);assert.match(staging,/beş taksit/);assert.match(staging,/ters kayıt/);
-  assert.match(index,/src\/app\.js\?v=113/);assert.match(worker,/rehber-oto-shell-v100/);
+  assert.match(index,/src\/app\.js\?v=119/);assert.match(worker,/rehber-oto-shell-v119/);
 });
 
 test('yerel mobil önizleme yalnız sentetik kayıt ve yerel dosyalar kullanır', { skip: !fs.existsSync(path.join(root, 'preview/mobile-preview.html')) }, () => {
@@ -372,11 +409,11 @@ test('koyu tema eski izin, iş türü ve katalog yüzeylerini de sistem tercihiy
   ]) assert.ok(styles.includes(selector), `dark surface rule missing: ${selector}`);
   assert.match(app, /dataset\.themeEffective = effectiveAppearance\(\)/);
   assert.match(app, /systemColorScheme\.addEventListener\('change', syncSystemAppearance\)/);
-  assert.match(index, /styles\.css\?v=20261231-mobile-account-2/);
-  assert.match(index, /src\/app\.js\?v=113/);
-  assert.match(worker, /rehber-oto-shell-v100/);
-  assert.match(worker, /\/src\/styles\.css\?v=20261231-mobile-account-2/);
-  assert.match(worker, /\/src\/app\.js\?v=113/);
+  assert.match(index, /styles\.css\?v=20270101-v119-1/);
+  assert.match(index, /src\/app\.js\?v=119/);
+  assert.match(worker, /rehber-oto-shell-v119/);
+  assert.match(worker, /\/src\/styles\.css\?v=20270101-v119-1/);
+  assert.match(worker, /\/src\/app\.js\?v=119/);
   assert.match(styles, /@media \(max-width: 760px\)[\s\S]*?\.topbar-session-account\.is-active\s*\{\s*display:\s*none;\s*\}/);
   assert.match(styles, /@media \(hover: none\) and \(pointer: coarse\)\s*\{\s*\.topbar-session-account\.is-active\s*\{\s*display:\s*none;\s*\}/);
   assert.match(styles, /\.topbar-session-account\s*\{\s*display:\s*inline-flex/);
@@ -521,4 +558,18 @@ test('V108 şirket kartı migrationı bilinmeyen vadeyi kabul eder; tarih ve top
   assert.match(migration,/v_sum<>v_total/);
   assert.match(app,/Vade bilgisi bekleniyor/);
   assert.match(app,/dueUnknown\.addEventListener\('change',syncDue\)/);
+});
+
+
+test('V116 granular finance permissions are opt-in and enforced by projection, RPC collection guards, and employee permission RPCs', () => {
+  const migration=fs.readFileSync(path.join(root,'supabase/migrations/202701010007_granular_finance_permissions.sql'),'utf8');
+  const app=fs.readFileSync(path.join(root,'src/app.js'),'utf8');
+  for(const key of ['cash.statement.view','cash.calendar.view','cash.transfer.view','cash.transfer.create','cash.transfer.undo','cash.funding.view','cash.funding.create','cash.funding.edit','cash.funding.undo','cash.partners.view','cash.partners.create','cash.partners.edit','cash.partners.undo','cash.companyCards.view','cash.companyCards.create','cash.companyCards.edit','cash.companyCards.undo','reports.revenue.view','reports.profit.view'])assert.match(migration,new RegExp(key.replaceAll('.','\\.')));
+  assert.match(migration,/rehber_effective_permissions_v115/);assert.match(migration,/rehber_permission_view_v115/);assert.match(migration,/rehber_collection_operation_allowed_v115/);assert.match(migration,/rehber_new_reversal_authorized_v115/);
+  assert.match(migration,/cash\.companyCards\.view/);assert.match(migration,/cash\.partners\.view/);assert.match(migration,/sourceType'<>'customer_payment/);assert.match(migration,/sourceType'<>'personal_funding/);
+  assert.match(migration,/A calendar-only grant must not expose account names/);assert.match(migration,/WHEN 'personal_payment' THEN coalesce\(\(p_permissions->'cash\.partners\.view'\)/);assert.match(migration,/WHEN 'supplier_payment' THEN coalesce\(\(p_permissions->'suppliers\.view'\)/);assert.match(migration,/CASE WHEN coalesce\(\(p_permissions->'reports\.profit\.view'\)/);
+  assert.match(migration,/create_rehber_employee_invite/);assert.match(migration,/update_rehber_employee_permissions/);assert.match(migration,/update_rehber_invite_permissions/);
+  assert.match(migration,/Forward-only: no workspace data, employee assignments, payments or balances are backfilled/i);assert.match(migration,/reports\.profit\.view/);assert.match(migration,/jsonb_build_object\(\s*'workOrderId'/);assert.match(migration,/GROUP BY m\.value->>'date',m\.value->>'direction'/);assert.match(migration,/invoice_funding_personal/);assert.equal((migration.match(/^BEGIN;$/gmi)||[]).length,1);assert.equal((migration.match(/^COMMIT;$/gmi)||[]).length,1);assert.doesNotMatch(migration,/\b(drop table|truncate)\b/i);
+  assert.match(app,/cash\.companyCards\.view/);assert.match(app,/cash\.partners\.view/);assert.match(app,/canPerformFeature\('cash\.partners\.edit'\).*workorders/);
+  assert.match(app,/if\(canViewFeature\('cash\.companyCards\.view'\)\)/);assert.match(app,/canViewFeature\('cash\.partners\.view'\)\?`<tr><td>Şahsi ödeme carileri/);
 });

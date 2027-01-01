@@ -1975,3 +1975,15 @@ body.auth-gate-open { overflow: hidden; }
 @media (max-width: 360px) {
   .global-search-scan { min-width: 56px; gap: 4px; padding-right: 6px; padding-left: 6px; font-size: .7rem; }
 }
+
+.department-ledger-entries { display:grid; gap:12px; margin-top:12px; }
+.department-ledger-row { border:1px solid var(--line); border-radius:14px; padding:14px; background:var(--paper); }
+.department-ledger-row .panel-header { margin:-2px 0 8px; padding:0; border:0; background:transparent; }
+.department-ledger-row .panel-header h4 { margin:0 0 4px; }
+.department-ledger-row .panel-header span,.department-ledger-row p { color:var(--muted); }
+.department-ledger-row .summary-list { margin:10px 0; }
+@media (max-width:700px) {
+  .department-ledger-row .panel-header { align-items:flex-start; gap:8px; }
+  .department-ledger-row .panel-header > strong { text-align:right; }
+  .department-ledger-row .toolbar { flex-wrap:wrap; }
+}

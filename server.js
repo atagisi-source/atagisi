@@ -48,6 +48,7 @@ const publicFiles = new Set([
   '/src/invoice-core.js',
   '/src/invoice-funding-core.js',
   '/src/cash-transfer-core.js',
+  '/src/department-ledger-core.js',
   '/src/cash-ledger-core.js',
   '/src/partner-repayment-core.js',
   '/src/pwa-register.js',

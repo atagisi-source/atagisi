@@ -132,7 +132,7 @@ test('supplier-ledger web/PWA/iPhone/static-server asset listeleri uyumlu', () =
 
 test('şirket hesap devir çekirdeği web/PWA/iOS ve sunucu giriş listelerinde sürümlü eşlenir', () => {
   const index=fs.readFileSync(path.join(root,'index.html'),'utf8'),worker=fs.readFileSync(path.join(root,'sw.js'),'utf8'),mobile=fs.readFileSync(path.join(root,'scripts/build-mobile-assets.mjs'),'utf8'),server=fs.readFileSync(path.join(root,'server.js'),'utf8');
-  assert.match(index,/src\/cash-transfer-core\.js\?v=1/);assert.match(worker,/\/src\/cash-transfer-core\.js\?v=1/);assert.match(mobile,/'src\/cash-transfer-core\.js'/);assert.match(server,/'\/src\/cash-transfer-core\.js'/);assert.match(index,/src\/app\.js\?v=127/);assert.match(worker,/rehber-oto-shell-v127/);assert.match(index,/src\/cash-ledger-core\.js\?v=1/);assert.match(worker,/\/src\/cash-ledger-core\.js\?v=1/);assert.match(mobile,/'src\/cash-ledger-core\.js'/);assert.match(server,/'\/src\/cash-ledger-core\.js'/);assert.match(worker,/src\/app\.js\?v=127/);
+  assert.match(index,/src\/cash-transfer-core\.js\?v=1/);assert.match(worker,/\/src\/cash-transfer-core\.js\?v=1/);assert.match(mobile,/'src\/cash-transfer-core\.js'/);assert.match(server,/'\/src\/cash-transfer-core\.js'/);assert.match(index,/src\/app\.js\?v=129/);assert.match(worker,/rehber-oto-shell-v129/);assert.match(index,/src\/cash-ledger-core\.js\?v=1/);assert.match(worker,/\/src\/cash-ledger-core\.js\?v=1/);assert.match(mobile,/'src\/cash-ledger-core\.js'/);assert.match(server,/'\/src\/cash-ledger-core\.js'/);assert.match(worker,/src\/app\.js\?v=129/);
 });
 
 test('mobil üst çubukta bulut hesap düğmesi gizlenir, masaüstü hesabı ve ayarlardaki bağlantı korunur', () => {
@@ -196,9 +196,9 @@ test('partner geri ödeme planı web/PWA/iOS/server assetlerinde bulunur ve stag
   assert.match(mobile, /'src\/partner-repayment-core\.js'/);
   assert.match(server, /'\/src\/partner-repayment-core\.js'/);
   assert.match(frame, /src\/partner-repayment-core\.js\?v=1/);
-  assert.match(index, /src\/app\.js\?v=127/);
-  assert.match(worker, /\/src\/app\.js\?v=127/);
-  assert.match(worker, /rehber-oto-shell-v127/);
+  assert.match(index, /src\/app\.js\?v=129/);
+  assert.match(worker, /\/src\/app\.js\?v=129/);
+  assert.match(worker, /rehber-oto-shell-v129/);
   assert.match(migration, /rehber_validate_partner_repayment_plan_invariants/);
   assert.match(migration, /repaymentPlanId/);
   assert.match(migration, /planAllocations/);
@@ -291,21 +291,21 @@ test('parola yenileme isteği süresiz yüklenmez ve belirsiz sonucu güvenle a�
   assert.match(cloud, /Bir dakika bekleyin, sonra yeni parolanızla giriş yapın/);
   assert.match(cloud, /finish\.textContent='Giriş ekranına dön'/);
   assert.match(index, /src\/cloud-sync\.js\?v=27/);
-  assert.match(worker, /rehber-oto-shell-v127/);
+  assert.match(worker, /rehber-oto-shell-v129/);
   assert.match(worker, /\/src\/invoice-core\.js\?v=5/);
   assert.match(index, /src\/invoice-core\.js\?v=5/);
   assert.match(worker, /\/src\/cloud-sync\.js\?v=27/);
   assert.match(index, /src\/cloud-sync\.js\?v=27/);
   assert.match(index, /src\/supabase-client\.bundle\.js\?v=4/);
   assert.match(worker, /\/src\/supabase-client\.bundle\.js\?v=4/);
-  assert.match(index, /src\/app\.js\?v=127/);
-  assert.match(worker, /\/src\/app\.js\?v=127/);
+  assert.match(index, /src\/app\.js\?v=129/);
+  assert.match(worker, /\/src\/app\.js\?v=129/);
   assert.match(cloud, /code==='same_password'/);
   assert.match(cloud, /mevcut parolanızla aynı\. Farklı bir parola seçin/);
   assert.match(cloud, /Parolalar eşleşmiyor\. İki alanı aynı girin/);
   assert.match(cloud, /aria-invalid/);
-  assert.match(index, /styles\.css\?v=20270101-v126-1/);
-  assert.match(worker, /\/src\/styles\.css\?v=20270101-v126-1/);
+  assert.match(index, /styles\.css\?v=20270101-v129-1/);
+  assert.match(worker, /\/src\/styles\.css\?v=20270101-v129-1/);
   assert.match(styles, /\.workorder-expense-choices\s*\{[^}]*overflow:\s*auto/);
   assert.match(app, /data-action="workorder-expense-link"/);
   assert.match(app, /workorder-expense-link':'cash'/);
@@ -377,7 +377,7 @@ test('şirket kartı ileri migration kasa rol sınırını ve ödeme invariantla
   assert.match(migration,/Taksit ödemeleri kalan taksit tutarını aşamaz/);
   assert.match(migration,/revoke all on function public\.rehber_validate_company_card_invariants\(\) from public,anon,authenticated/);
   assert.match(staging,/yalıtılmış staging ortamı/);assert.match(staging,/Üretim migrationı uygulamayın/);assert.match(staging,/128\.181,35/);assert.match(staging,/beş taksit/);assert.match(staging,/ters kayıt/);
-  assert.match(index,/src\/app\.js\?v=127/);assert.match(worker,/rehber-oto-shell-v127/);
+  assert.match(index,/src\/app\.js\?v=129/);assert.match(worker,/rehber-oto-shell-v129/);
 });
 
 test('yerel mobil önizleme yalnız sentetik kayıt ve yerel dosyalar kullanır', { skip: !fs.existsSync(path.join(root, 'preview/mobile-preview.html')) }, () => {
@@ -432,11 +432,11 @@ test('koyu tema eski izin, iş türü ve katalog yüzeylerini de sistem tercihiy
   ]) assert.ok(styles.includes(selector), `dark surface rule missing: ${selector}`);
   assert.match(app, /dataset\.themeEffective = effectiveAppearance\(\)/);
   assert.match(app, /systemColorScheme\.addEventListener\('change', syncSystemAppearance\)/);
-  assert.match(index, /styles\.css\?v=20270101-v126-1/);
-  assert.match(index, /src\/app\.js\?v=127/);
-  assert.match(worker, /rehber-oto-shell-v127/);
-  assert.match(worker, /\/src\/styles\.css\?v=20270101-v126-1/);
-  assert.match(worker, /\/src\/app\.js\?v=127/);
+  assert.match(index, /styles\.css\?v=20270101-v129-1/);
+  assert.match(index, /src\/app\.js\?v=129/);
+  assert.match(worker, /rehber-oto-shell-v129/);
+  assert.match(worker, /\/src\/styles\.css\?v=20270101-v129-1/);
+  assert.match(worker, /\/src\/app\.js\?v=129/);
   assert.match(styles, /@media \(max-width: 760px\)[\s\S]*?\.topbar-session-account\.is-active\s*\{\s*display:\s*none;\s*\}/);
   assert.match(styles, /@media \(hover: none\) and \(pointer: coarse\)\s*\{\s*\.topbar-session-account\.is-active\s*\{\s*display:\s*none;\s*\}/);
   assert.match(styles, /\.topbar-session-account\s*\{\s*display:\s*inline-flex/);
@@ -595,4 +595,13 @@ test('V116 granular finance permissions are opt-in and enforced by projection, R
   assert.match(migration,/Forward-only: no workspace data, employee assignments, payments or balances are backfilled/i);assert.match(migration,/reports\.profit\.view/);assert.match(migration,/jsonb_build_object\(\s*'workOrderId'/);assert.match(migration,/GROUP BY m\.value->>'date',m\.value->>'direction'/);assert.match(migration,/invoice_funding_personal/);assert.equal((migration.match(/^BEGIN;$/gmi)||[]).length,1);assert.equal((migration.match(/^COMMIT;$/gmi)||[]).length,1);assert.doesNotMatch(migration,/\b(drop table|truncate)\b/i);
   assert.match(app,/cash\.companyCards\.view/);assert.match(app,/cash\.partners\.view/);assert.match(app,/canPerformFeature\('cash\.partners\.edit'\).*workorders/);
   assert.match(app,/if\(canViewFeature\('cash\.companyCards\.view'\)\)/);assert.match(app,/canViewFeature\('cash\.partners\.view'\)\?`<tr><td>Şahsi ödeme carileri/);
+});
+
+test('V129 bölüm içi cari kaydı cache ve mobil varlıklarında bulunur; yetki ve sync sınırları sunucuda tanımlı',()=>{
+  const index=fs.readFileSync(path.join(root,'index.html'),'utf8'),worker=fs.readFileSync(path.join(root,'sw.js'),'utf8'),mobile=fs.readFileSync(path.join(root,'scripts/build-mobile-assets.mjs'),'utf8'),server=fs.readFileSync(path.join(root,'server.js'),'utf8'),app=fs.readFileSync(path.join(root,'src/app.js'),'utf8'),core=fs.readFileSync(path.join(root,'src/department-ledger-core.js'),'utf8'),migration=fs.readFileSync(path.join(root,'supabase/migrations/202701010011_department_intercompany_ledger.sql'),'utf8');
+  assert.match(index,/src\/department-ledger-core\.js\?v=1/);assert.match(worker,/\/src\/department-ledger-core\.js\?v=1/);assert.match(mobile,/'src\/department-ledger-core\.js'/);assert.match(server,/'\/src\/department-ledger-core\.js'/);assert.match(index,/src\/app\.js\?v=129/);assert.match(worker,/rehber-oto-shell-v129/);
+  assert.equal((app.match(/function departmentLedgerPanelMarkup\(/g)||[]).length,1,'the panel has one implementation');assert.match(app,/Kanıt bağlantısını kaldır/);assert.match(app,/department-ledger-unlink-funding/);assert.match(app,/cash\.departmentLedger\.view/);assert.match(app,/cash\.departmentLedger\.create/);assert.match(app,/cash\.departmentLedger\.edit/);assert.match(app,/cash\.departmentLedger\.undo/);
+  assert.match(core,/Fatura payı kanıtı yeni kayda gömülmez/);assert.match(core,/function unlinkFunding/);assert.match(core,/Bağlanacak mevcut iç bölüm payı aynı fatura, bölüm ve tutarla eşleşmeli/);
+  for(const key of ['cash.departmentLedger.view','cash.departmentLedger.create','cash.departmentLedger.edit','cash.departmentLedger.undo'])assert.match(migration,new RegExp(key.replaceAll('.','\\.')));
+  assert.match(migration,/departmentLedgerEntries/);assert.match(migration,/rehber_permission_view_v129/);assert.match(migration,/rehber_collection_operation_allowed_v129/);assert.match(migration,/rehber_validate_department_ledger_invariants/);assert.match(migration,/OLD\.state/);assert.match(migration,/transactionTimestamp|transaction_timestamp/i);assert.match(migration,/FOR UPDATE|lock_timeout/);assert.match(migration,/authenticated/);assert.match(migration,/Bölüm cari kayıtları silinemez/);assert.match(migration,/Bağlı fatura payı mevcut, etkin ve aynı fatura/);assert.match(migration,/Yalnız eşlenmiş ve etkin mevcut kasa devri/);assert.match(migration,/önceki kayıtlarda bulunmalıdır/);assert.match(migration,/Yeni bölüm mahsupu ekleme yetkiniz yok/);assert.match(migration,/v_settlement_requests/);assert.match(migration,/cash\.departmentLedger\.view.*v_existing/s);assert.equal((migration.match(/^BEGIN;$/gmi)||[]).length,1);assert.equal((migration.match(/^COMMIT;$/gmi)||[]).length,1);assert.doesNotMatch(migration,/\b(drop table|truncate|delete from public\.rehber_workspace_state)\b/i);
 });

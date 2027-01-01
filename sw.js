@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'rehber-oto-shell-';
-const CACHE_NAME = 'rehber-oto-shell-v121';
+const CACHE_NAME = 'rehber-oto-shell-v122';
 const SHELL_FILES = [
   '/',
   '/index.html',
@@ -21,7 +21,7 @@ const SHELL_FILES = [
   '/src/varta-catalog.js?v=1',
   '/src/attribution-core.js?v=2',
   '/src/performance-core.js?v=2',
-  '/src/app.js?v=121',
+  '/src/app.js?v=122',
   '/src/scan-payload.js?v=1',
   '/src/recovery-intent.js?v=1',
   '/src/cloud-sync.js?v=26',

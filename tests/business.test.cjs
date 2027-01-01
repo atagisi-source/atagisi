@@ -182,7 +182,7 @@ test('Rapor değerlendirmeleri ana ekrandan ayrıdır; işletme ve personel perf
   a.setReportSection('inventory');const inventoryTab=a.reportsView();assert.match(inventoryTab,/Satılabilir stok değeri/);assert.match(inventoryTab,/data-report-section-tab="stock"/);assert.match(inventoryTab,/data-report-subsection-tab="inventory">Stok/);assert.doesNotMatch(inventoryTab,/Alış ve tedarikçi ödemeleri/);
   a.setReportSection('scrap');const scrapTab=a.reportsView();assert.match(scrapTab,/Tahmini hurda geliri/);assert.match(scrapTab,/data-report-subsection-tab="scrap">Hurda/);assert.doesNotMatch(scrapTab,/Genel finans tablosu/);
   a.setReportSection('sales');const salesTab=a.reportsView();assert.match(salesTab,/Akü satışları ve iadeler/);assert.doesNotMatch(salesTab,/Alış ve tedarikçi ödemeleri/);
-  a.setReportSection('services');const servicesTab=a.reportsView();assert.match(servicesTab,/aria-label="Hizmet \/ İş Emirleri"/);assert.match(servicesTab,/Seçili dönemde hizmet veya iş emri kaydı yok/);assert.doesNotMatch(servicesTab,/Genel finans tablosu/);
+  a.setReportSection('services');const servicesTab=a.reportsView();assert.match(servicesTab,/aria-label="Hizmet \/ İş Emirleri"/);assert.match(servicesTab,/Seçili dönemde yerinde hizmet kaydı yok/);assert.match(servicesTab,/Seçili dönemde servis iş emri kaydı yok/);assert.doesNotMatch(servicesTab,/Genel finans tablosu/);
   a.setReportSection('business');const businessTab=a.reportsView();assert.match(businessTab,/data-report-section-tab="performance">Performans/);assert.match(businessTab,/data-report-subsection-tab="business">İşletme/);assert.match(businessTab,/İşletme performansı/);assert.match(businessTab,/Toplam ciro · KDV dahil/);assert.doesNotMatch(businessTab,/dashboard-employee-performance/);
   a.setReportSection('staff');const staffTab=a.reportsView();assert.match(staffTab,/Personel performansı/);assert.match(staffTab,/data-report-section-tab="performance"/);assert.match(staffTab,/data-report-subsection-tab="staff">Personel/);assert.doesNotMatch(staffTab,/Akü satışları ve iadeler/);assert.match(staffTab,/dashboard-employee-performance/);
   a.setRole('viewer',{__manualPermissions:true,'reports.view':true,'reports.revenue.view':true});assert.equal(a.selectReportSection('staff'),false,'personel performans izni olmayan kişi doğrudan sekme geçişi yapamaz');
@@ -1271,18 +1271,51 @@ test('ortak finans özeti servis cirosunu kapsar, iade kârını düşer ve eksi
   assert.equal(totals.salesServiceGross,2400+240+1200);
   assert.equal(totals.salesServiceNet,1200,'KDV hariç toplam yalnız KDV oranı bilinen satış/hizmet satırlarını toplar');
   assert.equal(totals.battery.profit,0,'tam iade akü satış kârını sıfırlar');
-  assert.equal(totals.workOrders.profit,400);assert.equal(totals.workOrders.grossDifference,null,'işçilik maliyeti KDV hariç; alış KDV oranı olmadan KDV dahil fark tahmin edilmez');assert.equal(totals.grossDifferenceUnresolved,1);assert.equal(totals.onsite.profit,200);
+  assert.equal(totals.workOrders.profit,400);assert.equal(totals.workOrders.grossDifference,null,'işçilik maliyeti KDV hariç; alış KDV oranı olmadan KDV dahil fark tahmin edilmez');assert.equal(totals.grossDifferenceUnresolved,2);assert.equal(totals.onsite.profit,200);
   assert.equal(totals.catalog.unresolved,1);assert.equal(totals.unresolved>=1,true);
-  assert.match(html,/gelir-maliyet farkı · KDV dahil/);assert.match(html,/muhasebe kârı değildir/);assert.match(html,/1 finans satırı/);assert.match(html,/1 iş emrinde maliyet KDV’si eksik/);assert.match(html,/Bilgi eksik/);
+  assert.match(html,/gelir-maliyet farkı · KDV dahil/);assert.match(html,/muhasebe kârı değildir/);assert.match(html,/1 finans satırı/);assert.match(html,/2 satırda gelir veya maliyet bilgisi eksik/);assert.match(html,/Bilgi eksik/);
   assert.equal(net.financeTotal.count,4,'ürün satırı belirsiz olsa da diğer hesaplanabilir hareketler ayrı tutulur');
-  a.setReportPeriod(range.from,range.to);a.exportReportCsv();const csv=await a.downloadBlobs.at(-1).text();assert.match(csv,/Satış \+ hizmet cirosu · KDV dahil/);assert.match(csv,/Satış \+ hizmet cirosu · KDV hariç · KDV oranı bilinen satırlar;1200/);assert.match(csv,/KDV dahil fark için işçilik alış KDV oranı eksik;1/);assert.match(csv,/İnceleme bekleyen finans satırı;1/);
-  a.printReportSummary();assert.match(a.printedReports.at(-1).body,/Satış \+ hizmet cirosu · KDV dahil/);assert.match(a.printedReports.at(-1).body,/Satış \+ hizmet cirosu · KDV hariç · KDV oranı bilinen satırlar/);assert.match(a.printedReports.at(-1).body,/Satış \/ hizmet gelir-maliyet farkı · KDV dahil · fiziksel maliyet/);assert.match(a.printedReports.at(-1).body,/Bilgi eksik/);
+  a.setReportPeriod(range.from,range.to);a.exportReportCsv();const csv=await a.downloadBlobs.at(-1).text();assert.match(csv,/Satış \+ hizmet cirosu · KDV dahil/);assert.match(csv,/Satış \+ hizmet cirosu · KDV hariç · KDV oranı bilinen satırlar;1200/);assert.match(csv,/KDV dahil fark için eksik gelir \/ maliyet bilgisi;2/);assert.match(csv,/İnceleme bekleyen finans satırı;1/);
+  assert.match(csv,/Satış \+ hizmet cirosu · KDV dahil;3840(?:\r?\n|$)/);assert.match(csv,/Satış \+ hizmet cirosu · KDV hariç · KDV oranı bilinen satırlar;1200(?:\r?\n|$)/);
+  a.printReportSummary();assert.match(a.printedReports.at(-1).body,/Satış \+ hizmet cirosu · KDV dahil/);assert.match(a.printedReports.at(-1).body,/Satış \+ hizmet cirosu · KDV hariç · KDV oranı bilinen satırlar/);assert.match(a.printedReports.at(-1).body,/Satış \/ hizmet gelir-maliyet farkı · KDV dahil · fiziksel maliyet/);assert.match(a.printedReports.at(-1).body,/Bilgi eksik/);assert.match(a.printedReports.at(-1).body,/₺3\.840,00/);assert.match(a.printedReports.at(-1).body,/₺1\.200,00/);
+});
+
+test('legacy katalog toplamı ürün satırı olmadan ciroda kalır ama kâr dışı inceleme olarak raporda görünür',async()=>{
+  const a=app(),db=a.getDb(),range={from:'2026-12-01',to:'2026-12-31'};
+  db.items=[{id:'legacy-catalog-battery',status:'sold',costPrice:0,purchaseVatRate:20}];
+  db.sales=[{id:'legacy-catalog-sale',itemId:'legacy-catalog-battery',date:'2026-12-31',price:0,catalogTotal:6000,vatRate:20,costSnapshot:0,purchaseVatRateSnapshot:20,weightedAverageCostSnapshot:0}];
+  const overview=a.financeOverviewTotals(range);
+  assert.equal(overview.income.products,6000);assert.equal(overview.salesServiceGross,6000);
+  assert.equal(overview.catalog.count,0);assert.equal(overview.catalog.unresolved,1);assert.equal(overview.unresolved,1);
+  assert.equal(overview.salesServiceNet,0,'KDV ve maliyet satırları olmayan katalog toplamından net gelir türetilmez');assert.equal(overview.salesServiceGrossDifference,null,'eksik katalog maliyeti varken fiziksel gelir-maliyet farkı tamamlanmış gibi gösterilmez');assert.equal(overview.grossDifferenceUnresolved,1);
+  assert.equal(overview.calculableProfit,0,'belgesiz katalog toplamı kâra katılmaz');
+  a.setReportPeriod(range.from,range.to);a.setReportSection('finance');const finance=a.reportsView();
+  assert.match(finance,/Katalog ürün satışları/);assert.match(finance,/1 inceleme bekliyor/);assert.match(finance,/Katalog satışında ürün, KDV veya maliyet satır ayrıntısı eksik/);
+  a.setReportSection('sales');assert.match(a.reportsView(),/Katalog satışı · ürün satır ayrıntısı yok/);
+  a.exportReportCsv();const csv=await a.downloadBlobs.at(-1).text();assert.match(csv,/Satış \+ hizmet cirosu · KDV dahil;6000(?:\r?\n|$)/);assert.match(csv,/Katalog satışında ürün, KDV veya maliyet satır ayrıntısı eksik/);
+  a.printReportSummary();assert.match(a.printedReports.at(-1).body,/Satış \+ hizmet cirosu · KDV dahil/);assert.match(a.printedReports.at(-1).body,/₺6\.000,00/);assert.match(a.printedReports.at(-1).body,/Katalog ürün satışları · 0 hesaplandı · 1 inceleme/);
 });
 
 test('tamamlanan iş emri dönem raporuna gerçek tamamlanma tarihiyle girer; eski kayıtta yalnız kabul tarihi kullanılır',()=>{
   const a=app(),db=a.getDb();db.customers=[{id:'workorder-date-customer',name:'Sentetik servis carisi'}];db.workOrders=[{id:'completed-after-period',number:'SYN-DATE-1',customerId:'workorder-date-customer',date:'2026-12-20',completedAt:'2027-01-05T10:00:00.000Z',stage:'completed',lines:[],laborPrice:120,laborCost:0,laborVatRate:20},{id:'legacy-workorder',number:'SYN-DATE-2',customerId:'workorder-date-customer',date:'2026-12-22',stage:'completed',lines:[],laborPrice:240,laborCost:0,laborVatRate:20}];
   assert.equal(a.financeOverviewTotals({from:'2026-12-01',to:'2026-12-31'}).income.workOrders,240,'eski kayıtta bilinen kabul tarihi korunur');
   assert.equal(a.financeOverviewTotals({from:'2027-01-01',to:'2027-01-31'}).income.workOrders,120,'yeni kayıtta varsa gerçek completedAt kullanılır');
+});
+
+test('rapor dönemi 31 Aralık ve 1 Ocak sınırında satış, iade, hizmet, iş emri ve ödemeleri ayrı tutar',()=>{
+  const a=app(),db=a.getDb();db.customers=[{id:'boundary-customer',name:'Sentetik sınır carisi'}];db.suppliers=[{id:'boundary-supplier',name:'Sentetik tedarikçi'}];
+  db.items=[{id:'boundary-dec-item',costPrice:600,purchaseVatRate:0},{id:'boundary-jan-item',costPrice:1200,purchaseVatRate:0}];
+  db.sales=[{id:'boundary-dec-sale',itemId:'boundary-dec-item',customerId:'boundary-customer',date:'2026-12-31',price:1200,vatRate:20,costSnapshot:600,purchaseVatRateSnapshot:0,weightedAverageCostSnapshot:500},{id:'boundary-jan-sale',itemId:'boundary-jan-item',customerId:'boundary-customer',date:'2027-01-01',price:2400,vatRate:20,costSnapshot:1200,purchaseVatRateSnapshot:0,weightedAverageCostSnapshot:1000}];
+  db.returns=[{id:'boundary-jan-return',saleId:'boundary-dec-sale',customerId:'boundary-customer',date:'2027-01-01',amount:1200}];
+  db.services=[{id:'boundary-dec-service',customerId:'boundary-customer',date:'2026-12-31',stage:'completed',billingMode:'on_completion',roadFee:120,serviceFee:0,revenueVatRate:20,fuelCost:0,otherCost:0,fuelVatRate:0,otherVatRate:0},{id:'boundary-jan-service',customerId:'boundary-customer',date:'2027-01-01',stage:'completed',billingMode:'on_completion',roadFee:240,serviceFee:0,revenueVatRate:20,fuelCost:0,otherCost:0,fuelVatRate:0,otherVatRate:0}];
+  db.workOrders=[{id:'boundary-dec-order',customerId:'boundary-customer',date:'2026-12-30',completedAt:'2026-12-31T23:59:59.000Z',stage:'completed',lines:[],laborPrice:120,laborCost:0,laborVatRate:20},{id:'boundary-jan-order',customerId:'boundary-customer',date:'2026-12-31',completedAt:'2027-01-01T00:00:00.000Z',stage:'completed',lines:[],laborPrice:240,laborCost:0,laborVatRate:20}];
+  db.payments=[{id:'boundary-dec-collection',customerId:'boundary-customer',date:'2026-12-31',type:'collection',method:'card',amount:600},{id:'boundary-jan-refund',customerId:'boundary-customer',date:'2027-01-01',type:'refund',method:'card',amount:100}];
+  db.purchaseInvoices=[{id:'boundary-dec-invoice',supplierId:'boundary-supplier',date:'2026-12-31',payment:'paid',totals:{total:10000}},{id:'boundary-jan-invoice',supplierId:'boundary-supplier',date:'2027-01-01',payment:'credit',totals:{total:20000}}];
+  db.supplierPayments=[{id:'boundary-dec-payment',supplierId:'boundary-supplier',date:'2026-12-31',amount:50},{id:'boundary-jan-payment',supplierId:'boundary-supplier',date:'2027-01-01',amount:75}];
+  const dec={from:'2026-12-01',to:'2026-12-31'},jan={from:'2027-01-01',to:'2027-01-31'};
+  assert.deepEqual({battery:a.financeIncomeTotals(dec).battery,onsite:a.financeIncomeTotals(dec).service,orders:a.financeIncomeTotals(dec).workOrders,receipts:a.paymentMethodTotals(dec).find(x=>x.key==='card').collections,refunds:a.paymentMethodTotals(dec).find(x=>x.key==='card').refunds,invoice:a.financeSupplierReconciliation(dec).invoiceGross,paid:a.financeSupplierReconciliation(dec).paidInvoiceStatus,payments:a.financeSupplierReconciliation(dec).actualPayments},{battery:1200,onsite:120,orders:120,receipts:600,refunds:0,invoice:100,paid:100,payments:50});
+  assert.deepEqual({battery:a.financeIncomeTotals(jan).battery,onsite:a.financeIncomeTotals(jan).service,orders:a.financeIncomeTotals(jan).workOrders,receipts:a.paymentMethodTotals(jan).find(x=>x.key==='card').collections,refunds:a.paymentMethodTotals(jan).find(x=>x.key==='card').refunds,invoice:a.financeSupplierReconciliation(jan).invoiceGross,open:a.financeSupplierReconciliation(jan).openInvoiceStatus,payments:a.financeSupplierReconciliation(jan).actualPayments},{battery:1200,onsite:240,orders:240,receipts:0,refunds:100,invoice:200,open:200,payments:75});
+  assert.equal(a.netProfitReport(null,dec).returnRows.length,0);assert.equal(a.netProfitReport(null,jan).returnRows.length,1,'iade tarihine göre Ocak dönemine girer; özgün satış Aralıkta kalır');
 });
 
 

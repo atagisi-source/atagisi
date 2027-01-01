@@ -139,8 +139,8 @@ test('V117 core assets are included in web, service worker, local server and iOS
     assert.ok(mobile.includes(`'src/${asset}'`));
     assert.ok(server.includes(`'/src/${asset}'`));
   }
-  assert.match(index, /src\/app\.js\?v=121/);
-  assert.match(worker, /rehber-oto-shell-v121/);
+  assert.match(index, /src\/app\.js\?v=122/);
+  assert.match(worker, /rehber-oto-shell-v122/);
   assert.match(styles, /dashboard-performance/);
   assert.match(styles, /\.dashboard-overview > :not\(\.mobile-home-panel\):not\(\.dashboard-attention\):not\(\.dashboard-performance\)/);
 });

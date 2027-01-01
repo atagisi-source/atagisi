@@ -13,7 +13,8 @@ function app() {
   assert.notEqual(instrumented, source);
   instrumented = instrumented.replace('customersView, settingsView', 'customersView, customerCorrectionMarkup, settingsView');
   instrumented = instrumented.replace('dashboardView, reportsView', 'dashboardView, performanceDashboardMarkup, employeePerformanceMarkup, reportsView');
-  instrumented = instrumented.replace('setQuery: value => { query = value; }', 'setQuery: value => { query = value; }, setAttributionStaff: rows => { attributionStaffCache=rows; attributionStaffCacheAt=Date.now(); }');
+  instrumented = instrumented.replace('setQuery: value => { query = value; }', 'setQuery: value => { query = value; }, setCashFlowMonth: value => { cashFlowMonth=value; cashFlowSelectedDate=`${value}-15`; }, setAttributionStaff: rows => { attributionStaffCache=rows; attributionStaffCacheAt=Date.now(); }');
+  instrumented = instrumented.replace('cashStatementData, cashPlannedRows, cashFlowData, financeOverviewTotals', 'cashStatementData, cashPlannedRows, cashFlowData, cashFlowMarkup, financeOverviewTotals');
   const values = new Map();
   const savedEvents = [];
   const documentListeners = [];
@@ -1256,7 +1257,7 @@ test('nakit akış takvimi açık müşteri, tedarikçi, kart ve kişi taksitler
   db.supplierPayments=[{id:'calendar-card-supplier-payment',supplierId:'calendar-supplier',invoiceId:'calendar-card-invoice',companyCardChargeId:'calendar-invoice-charge',amount:4000,date:'2026-12-20'}];
   db.companyCardPayments=[{id:'calendar-card-paid',cardId:'calendar-card',date:'2026-12-30',accountId:'bank-syn',amount:1000,status:'active',allocations:[{installmentId:'calendar-installment-paid',amount:1000}]}];
   db.cashAccounts=[{id:'bank-syn',name:'Sentetik banka',kind:'Banka',openingBalance:5000,active:true}];
-  db.cashMovements=[{id:'calendar-transfer-out',accountId:'bank-syn',date:'2027-01-15',direction:'out',amount:900,sourceType:'cash_transfer'},{id:'calendar-transfer-in',accountId:'bank-syn',date:'2027-01-15',direction:'in',amount:900,sourceType:'cash_transfer'}];
+  db.cashMovements=[{id:'calendar-transfer-out',accountId:'bank-syn',date:'2027-01-15',direction:'out',amount:900,sourceType:'cash_transfer'},{id:'calendar-transfer-in',accountId:'bank-syn',date:'2027-01-15',direction:'in',amount:900,sourceType:'cash_transfer'},{id:'calendar-actual-supplier-payment',accountId:'bank-syn',date:'2027-01-15',direction:'out',amount:300,sourceType:'supplier_payment',note:'Sentetik fiilî ödeme'}];
   const planned=a.cashPlannedRows(),calendar=a.cashFlowData('2027-01'),jan15=calendar.days.find(row=>row.date==='2027-01-15');
   const customerPlan=planned.find(row=>row.id==='customer:sale:calendar-sale');assert.ok(customerPlan,JSON.stringify(planned));assert.equal(customerPlan.amountCents,900000);
   assert.equal(planned.find(row=>row.id==='supplier:calendar-debt').amountCents,300000);
@@ -1266,9 +1267,14 @@ test('nakit akış takvimi açık müşteri, tedarikçi, kart ve kişi taksitler
   assert.equal(planned.find(row=>row.id===`partner:${plan.installments[0].id}`).amountCents,546540);
   assert.equal(calendar.undated.some(row=>row.id==='supplier:calendar-undated'),true);
   assert.equal(calendar.undated.filter(row=>String(row.id).startsWith('partner:')).length,4);
-  assert.equal(jan15.actualInCents,0);assert.equal(jan15.actualOutCents,0,'şirket içi devir genel takvimde fiilî giriş/çıkış değildir');
+  assert.equal(jan15.actualInCents,0);assert.equal(jan15.actualOutCents,30000,'şirket içi devir hariç, gerçek kasa çıkışı fiilî ödeme olarak görünür');
   assert.equal(jan15.plannedOutCents,300000+200000+400000+546540);
   assert.equal(calendar.days.find(row=>row.date==='2027-01-19').plannedInCents,900000);
+  a.setCashFlowMonth('2027-01');const calendarMarkup=a.cashFlowMarkup();
+  assert.match(calendarMarkup,/class="cash-calendar-day[^\"]*has-payment[^\"]*has-actual-out[^\"]*" data-action="cash-flow-select-date" data-id="2027-01-15"/);
+  assert.match(calendarMarkup,/class="cash-calendar-status payment">ÖDEME<\/span>/);
+  assert.match(calendarMarkup,/aria-label="15\.01\.2027 · planlı ödeme/);
+  assert.match(calendarMarkup,/class="cash-calendar-status actual-out">ÇIKIŞ<\/span>/);
 });
 
 test('cari yaşlandırma gerçek tarihi olmayan veya takvimde geçersiz vadeyi vadesiz tutar, tarih uydurmaz',()=>{

@@ -1814,6 +1814,12 @@ body.auth-gate-open { overflow: hidden; }
 .cash-calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; padding:12px; }
 .cash-calendar-day { display:grid; min-width:0; min-height:76px; align-content:start; gap:4px; padding:7px; border:1px solid var(--line); border-radius:10px; color:var(--ink); background:var(--paper); text-align:left; cursor:pointer; }
 .cash-calendar-day span,.cash-calendar-day small { overflow:hidden; color:var(--muted); font-size:.69rem; text-overflow:ellipsis; white-space:nowrap; }
+.cash-calendar-day.has-payment { border:2px solid var(--amber); background:color-mix(in srgb,var(--amber) 12%,var(--paper)); }
+.cash-calendar-day.has-payment > strong { color:var(--amber); }
+.cash-calendar-statuses { display:flex; flex-wrap:wrap; gap:2px; min-width:0; }
+.cash-calendar-day .cash-calendar-status { width:max-content; max-width:100%; padding:2px 5px; border-radius:999px; color:var(--amber); background:color-mix(in srgb,var(--amber) 18%,var(--paper)); font-size:.58rem; font-weight:850; line-height:1.15; letter-spacing:.04em; }
+.cash-calendar-day .cash-calendar-status.actual-out { color:var(--red); background:color-mix(in srgb,var(--red) 14%,var(--paper)); }
+.cash-calendar-day .cash-calendar-status.collection,.cash-calendar-day .cash-calendar-status.actual-in { color:var(--green); background:color-mix(in srgb,var(--green) 14%,var(--paper)); }
 .cash-calendar-day.selected { outline:2px solid var(--blue); outline-offset:0; background:var(--sky); }
 .cash-calendar-day.today { border-color:var(--blue); }
 .cash-calendar-day:focus-visible { outline:3px solid var(--blue); outline-offset:1px; }
@@ -1826,14 +1832,19 @@ body.auth-gate-open { overflow: hidden; }
 :root[data-theme-effective="dark"] #app .cash-calendar-day small { color:var(--muted); }
 :root[data-theme-effective="dark"] #app .cash-calendar-day.selected { color:#f4fbff; background:#204560; border-color:var(--theme-focus); }
 :root[data-theme-effective="dark"] #app .cash-calendar-day.today { border-color:var(--theme-focus); }
+:root[data-theme-effective="dark"] #app .cash-calendar-day.has-payment { border-color:var(--amber); background:color-mix(in srgb,var(--amber) 13%,var(--theme-field)); }
+:root[data-theme-effective="dark"] #app .cash-calendar-day.has-payment > strong,:root[data-theme-effective="dark"] #app .cash-calendar-day .cash-calendar-status { color:var(--amber); }
+:root[data-theme-effective="dark"] #app .cash-calendar-day .cash-calendar-status.actual-out { color:var(--red); }
+:root[data-theme-effective="dark"] #app .cash-calendar-day .cash-calendar-status.collection,:root[data-theme-effective="dark"] #app .cash-calendar-day .cash-calendar-status.actual-in { color:var(--green); }
 @media (max-width:760px) {
   .cash-finance-overview .report-grid { grid-template-columns:repeat(2,minmax(0,1fr)); padding:10px; }
   .cash-statement .toolbar { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
   .cash-statement .toolbar .field:first-child { grid-column:1/-1; }
   .cash-statement .toolbar > button { width:100%; }
   .cash-calendar-grid { gap:3px; padding:8px; }
-  .cash-calendar-day { min-height:65px; padding:5px 3px; }
-  .cash-calendar-day span,.cash-calendar-day small { font-size:.58rem; }
+  .cash-calendar-day { min-height:78px; padding:5px 3px; gap:3px; }
+  .cash-calendar-day span,.cash-calendar-day small { font-size:.56rem; line-height:1.15; white-space:normal; overflow-wrap:anywhere; }
+  .cash-calendar-day .cash-calendar-status { padding:2px 3px; font-size:.48rem; letter-spacing:.025em; }
   .cash-flow-calendar > .panel-header { align-items:flex-start; }
   .cash-flow-calendar > .panel-header .inline-actions { flex-wrap:wrap; justify-content:flex-end; }
   .cash-flow-exceptions { grid-template-columns:1fr; }

@@ -171,6 +171,17 @@ test('ana ekranda barkod kartı yerine arama yanındaki tarama ve dört dengeli 
   db.appointments=[];assert.match(a.dashboardView(),/Bugün randevu yok/);
 });
 
+test('ana ekrandaki garanti takibi kısayolu açık dosya sayısını gösterir ve garanti yetkisi olmayanlara gizlenir',()=>{
+  const a=app();a.setRole('admin');const db=a.getDb();
+  db.warrantyCases=[{id:'open-case',status:'open'},{id:'closed-case',status:'closed'},{id:'cancelled-case',status:'cancelled'}];
+  const home=a.dashboardView();
+  assert.match(home,/class="mobile-home-shortcut-warranty" data-view="warranty"/);
+  assert.match(home,/<strong>Garanti takibi<\/strong><small>1 açık dosya<\/small>/);
+  a.setRole('custom',{__manualPermissions:true,'dashboard.view':true,'inventory.view':true});
+  const restrictedHome=a.dashboardView();
+  assert.doesNotMatch(restrictedHome,/mobile-home-shortcut-warranty|<strong>Garanti takibi<\/strong>/,'garanti görüntüleme yetkisi olmayan personele kısayol ve vaka sayısı sızmaz');
+});
+
 test('Rapor değerlendirmeleri ana ekrandan ayrıdır; işletme ve personel performansı Raporlar sekmelerinde yetkiye göre açılır',()=>{
   const a=app();a.setRole('admin');
   const home=a.dashboardView();

@@ -1437,6 +1437,7 @@
     const supplierPayable=supplierBalances.reduce((sum,value)=>sum+Math.max(0,value),0);
     const supplierReceivable=supplierBalances.reduce((sum,value)=>sum+Math.max(0,-value),0);
     const openWorkOrders=db.workOrders.filter(order=>!['completed','cancelled'].includes(order.stage)).length;
+    const openWarrantyCases=canViewPage('warranty')?db.warrantyCases.filter(warrantyCaseIsOpen).length:0;
     const todayKey=today(),todayActivities=[...db.workOrders.filter(order=>order.date===todayKey&&order.stage!=='cancelled'),...db.appointments.filter(appointment=>String(appointment.startAt||'').slice(0,10)===todayKey&&appointment.status!=='İptal')],todayVehicles=new Set(todayActivities.map(record=>record.vehicleId?`vehicle:${record.vehicleId}`:record.customerId?`customer:${record.customerId}`:record.id)).size;
     const appointmentIsActive=appointment=>!['İptal','Gelmedi','Tamamlandı'].includes(appointment.status)&&!['Tamamlandı','İş emri iptal edildi'].includes(appointmentStatusLabel(appointment));
     const todayAppointments=canViewPage('appointments')?db.appointments.filter(appointment=>String(appointment.startAt||'').slice(0,10)===todayKey&&appointmentIsActive(appointment)).sort((a,b)=>String(a.startAt||'').localeCompare(String(b.startAt||''))):[];
@@ -1475,7 +1476,8 @@
     const mobileShortcuts=[
       canViewWorkspace('inventory')?`<button type="button" data-view="inventory">${navIcon('inventory')}<span>Stok / katalog</span></button>`:'',
       canViewPage('reports')?`<button type="button" data-view="reports">${navIcon('reports')}<span>Finans özeti</span></button>`:'',
-      canViewPage('sales')?`<button type="button" data-view="sales">${navIcon('sales')}<span>Satış geçmişi</span></button>`:''
+      canViewPage('sales')?`<button type="button" data-view="sales">${navIcon('sales')}<span>Satış geçmişi</span></button>`:'',
+      canViewPage('warranty')?`<button type="button" class="mobile-home-shortcut-warranty" data-view="warranty">${navIcon('warranty')}<span class="mobile-home-shortcut-copy"><strong>Garanti takibi</strong><small>${openWarrantyCases} açık dosya</small></span></button>`:''
     ].filter(Boolean).join('');
     return layout(`<div class="dashboard-page"><section class="dashboard-overview">
       <div class="dashboard-page-intro"><div><h2>Genel Bakış</h2><p>Stok, cari ve günlük iş durumunun özeti</p></div></div>
